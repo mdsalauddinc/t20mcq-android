@@ -1,18 +1,12 @@
-# T20MCQ Android App (Kotlin + Jetpack Compose + Full Offline Mode)
+# T20MCQ Official Android App (v2.0.0)
 
-Official native Android application for **[t20mcq.com](https://t20mcq.com/)**, designed to share the **exact same database, users, courses, and Admin Panel** without modifying a single file in `bdrosan/t20mcq_new`.
+100% identical to **[t20mcq.com](https://t20mcq.com/)** mobile view — connected directly to your live database, Admin Panel, Sign in with Google, Email/Phone login, bKash/Nagad payments, OMR scanner, AI Explain, and all website features with **zero server uploads** and **zero changes to `bdrosan/t20mcq_new`** — plus **Full Native Offline Mode**.
 
-## Highlights
-- **Single Account (One Login / Register):** Sign in or register with Email or BD mobile number (`01XXXXXXXXX`), 100% synced with `t20mcq.com`.
-- **Full Offline Mode (Room SQLite):**
-  - Download any unlocked **MCQ Chapters, Full Subjects, Study Notes, Model Tests, Question Banks, and Blogs** for 100% offline study.
-  - Take **Model Tests** and build randomized **Custom Self Tests** completely offline with local timer, `-25%` negative marking, instant grading, explanations, bookmarks, and saved offline attempt history.
-- **Online-Only Real-Time Modules:**
-  - **Live Exams:** Server-synced countdown timer, `FLAG_SECURE` screenshot blocking, instant submission, published results & Merit List.
-  - **Course Purchase:** Browse packages and enroll via bKash / Nagad on `t20mcq.com`.
-- **Cloud APK Build (Zero Local Android Studio Required):**
-  - GitHub Actions automatically verifies the PHP API syntax, runs JUnit unit tests, and compiles a downloadable **`T20MCQ-Android-APK`** on every push.
-
-## Quick Setup
-1. **Upload Mobile API to cPanel (1 minute):** Upload the `mobile-api/` folder into your `t20mcq.com` web root (`public_html/mobile-api/`). See [mobile-api/README.md](mobile-api/README.md).
-2. **Download APK from GitHub Actions:** Open the **Actions** tab on this repository → click the latest green run → download **`T20MCQ-Android-APK`** → install on your Android phone.
+## Key Features
+- **100% Exact Website Mobile View & Live Database:** Opens `https://t20mcq.com/` directly with zero UI changes, zero missing features, and zero cPanel setup.
+- **Sign in with Google + Single Account:** Clean Chrome Mobile User-Agent + persistent cookies + OAuth popup support so **Sign in with Google**, Facebook, Email, and Mobile (`01XXXXXXXXX`) all work seamlessly.
+- **Full Native Offline Mode (Except Live Exams & Course Purchase):**
+  - Every visited study page (**MCQ, Notes, Question Bank, Model Tests, Self Tests, Blog, Home**) + its CSS/JS/images is automatically mirrored to local device storage.
+  - 1-tap **"Save Offline"** button on multi-page study chapters crawls and saves all pages (`?page=1..N`) for offline reading.
+  - When offline, a clean **Saved Pages** library lets students read all downloaded chapters without internet, while **Live Exams** and **Course Purchase** cleanly notify that internet is required.
+- **Native Android Features:** Pull-to-refresh, hardware Back navigation, file upload (receipts/homework/profile photos), Camera permission for OMR Scanner, PDF/OMR downloads, and `FLAG_SECURE` screenshot blocking during Live Exams.

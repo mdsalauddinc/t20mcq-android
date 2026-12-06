@@ -42,4 +42,8 @@ class NetworkMonitor(context: Context) {
         val caps = cm.getNetworkCapabilities(active) ?: return false
         return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
+
+    fun unregister() {
+        runCatching { cm.unregisterNetworkCallback(callback) }
+    }
 }

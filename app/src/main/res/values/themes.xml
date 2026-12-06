@@ -1,7 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.T20MCQ" parent="android:Theme.Material.Light.NoActionBar">
+    <style name="Theme.T20MCQ" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">#0F294A</item>
+        <item name="colorPrimaryVariant">#091C34</item>
+        <item name="colorSecondary">#059669</item>
         <item name="android:statusBarColor">#0F294A</item>
         <item name="android:navigationBarColor">#FFFFFF</item>
+        <item name="android:windowLightStatusBar">false</item>
     </style>
 </resources>
