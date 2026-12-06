@@ -1,2 +1,2 @@
-# Keep Offline Cache JSON models
--keep class com.t20mcq.app.offline.** { *; }
+-keep class com.t20mcq.app.data.remote.dto.** { *; }
+-keep class com.t20mcq.app.data.local.entity.** { *; }
