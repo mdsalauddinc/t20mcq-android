@@ -6,8 +6,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Assignment
 import androidx.compose.material.icons.filled.*
@@ -30,6 +32,7 @@ import com.t20mcq.app.data.remote.dto.LiveExamDto
 import com.t20mcq.app.data.remote.dto.ScorerDto
 import com.t20mcq.app.data.repository.AutoSyncStatus
 import com.t20mcq.app.data.repository.T20Repository
+import com.t20mcq.app.ui.components.EmptyStateCard
 import com.t20mcq.app.ui.components.InteractiveMcqCard
 import com.t20mcq.app.ui.theme.*
 import kotlinx.coroutines.launch
@@ -82,7 +85,7 @@ fun HomeScreen(
     // Right Profile Menu (exact replica of showRightMenu in mobile-home.blade.php)
     if (showProfileSheet) {
         ModalBottomSheet(onDismissRequest = { showProfileSheet = false }, containerColor = WebCardWhite) {
-            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
+            Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 8.dp)) {
                 Text("Profile", style = MaterialTheme.typography.titleLarge, color = WebTextGray900)
                 Spacer(Modifier.height(12.dp))
                 if (session.isLoggedIn) {
@@ -149,20 +152,92 @@ fun HomeScreen(
     ModalNavigationDrawer(
         drawerState = leftDrawerState,
         drawerContent = {
-            ModalDrawerSheet(drawerContainerColor = WebCardWhite) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text("Navigation", style = MaterialTheme.typography.titleLarge, color = WebTextGray900)
+            ModalDrawerSheet(
+                drawerContainerColor = WebCardWhite,
+                windowInsets = WindowInsets(0, 0, 0, 0),
+                modifier = Modifier.width(300.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                ) {
+                    // Redesigned Drawer Header with Close Icon
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("T20", fontSize = 24.sp, fontWeight = FontWeight.Black, color = WebBlue600)
+                                Text("MCQ", fontSize = 24.sp, fontWeight = FontWeight.Black, color = Color(0xFF059669))
+                            }
+                            Text(
+                                text = if (session.isLoggedIn) session.user?.name.orEmpty() else "Exam & Admission Prep",
+                                fontSize = 12.sp,
+                                color = WebTextGray500
+                            )
+                        }
+                        Surface(
+                            shape = CircleShape,
+                            color = WebBgGray100,
+                            modifier = Modifier.size(40.dp).clickable { scope.launch { leftDrawerState.close() } }
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Default.Close, contentDescription = "Close Menu", tint = WebTextGray800, modifier = Modifier.size(20.dp))
+                            }
+                        }
+                    }
+
                     Spacer(Modifier.height(14.dp))
-                    DrawerRow("Home", Icons.Default.Home) { scope.launch { leftDrawerState.close() } }
-                    DrawerRow("MCQ", Icons.AutoMirrored.Filled.Assignment) { scope.launch { leftDrawerState.close() }; onNavigate("mcq") }
-                    DrawerRow("Model Test", Icons.Default.Description) { scope.launch { leftDrawerState.close() }; onNavigate("model_tests") }
-                    DrawerRow("Live Exam", Icons.Default.EventAvailable) { scope.launch { leftDrawerState.close() }; onNavigate("live_exams") }
-                    DrawerRow("Question Bank", Icons.Default.MenuBook) { scope.launch { leftDrawerState.close() }; onNavigate("question_bank") }
-                    DrawerRow("Self Test", Icons.Default.CheckCircleOutline) { scope.launch { leftDrawerState.close() }; onNavigate("self_test") }
-                    DrawerRow("Notes", Icons.Default.Notes) { scope.launch { leftDrawerState.close() }; onNavigate("notes") }
-                    DrawerRow("Video", Icons.Default.VideoLibrary) { scope.launch { leftDrawerState.close() }; onNavigate("videos") }
-                    DrawerRow("Blog", Icons.Default.RssFeed) { scope.launch { leftDrawerState.close() }; onNavigate("blogs") }
-                    DrawerRow("Courses", Icons.Default.School) { scope.launch { leftDrawerState.close() }; onNavigate("courses") }
+                    HorizontalDivider(color = WebBorderGray200)
+                    Spacer(Modifier.height(12.dp))
+
+                    DrawerSectionLabel("EXAM PREP")
+                    DrawerRow("Home", Icons.Default.Home, WebBlue600, active = true) { scope.launch { leftDrawerState.close() } }
+                    DrawerRow("MCQ Practice", Icons.AutoMirrored.Filled.Assignment, WebBlue500) { scope.launch { leftDrawerState.close() }; onNavigate("mcq") }
+                    DrawerRow("Model Test", Icons.Default.Description, WebBlue500) { scope.launch { leftDrawerState.close() }; onNavigate("model_tests") }
+                    DrawerRow("Live MCQ", Icons.Default.EventAvailable, WebRed600) { scope.launch { leftDrawerState.close() }; onNavigate("live_exams") }
+                    DrawerRow("Question Bank", Icons.Default.MenuBook, WebIndigo600) { scope.launch { leftDrawerState.close() }; onNavigate("question_bank") }
+
+                    Spacer(Modifier.height(10.dp))
+                    HorizontalDivider(color = WebBorderGray200)
+                    Spacer(Modifier.height(10.dp))
+
+                    DrawerSectionLabel("STUDY & REVISION")
+                    DrawerRow("Self Test (Offline)", Icons.Default.CheckCircleOutline, Color(0xFF059669)) { scope.launch { leftDrawerState.close() }; onNavigate("self_test") }
+                    DrawerRow("Study Notes", Icons.Default.Notes, WebCyan500) { scope.launch { leftDrawerState.close() }; onNavigate("notes") }
+                    DrawerRow("সংশোধনী পোস্ট", Icons.Default.FactCheck, WebAmber500) { scope.launch { leftDrawerState.close() }; onNavigate("corrections") }
+                    DrawerRow("Bookmarks", Icons.Default.Bookmark, WebAmber500) { scope.launch { leftDrawerState.close() }; onNavigate("bookmarks") }
+                    DrawerRow("Performance Analysis", Icons.Default.ShowChart, WebCyan500) { scope.launch { leftDrawerState.close() }; onNavigate("performance") }
+                    DrawerRow("Video Section", Icons.Default.VideoLibrary, WebRed500) { scope.launch { leftDrawerState.close() }; onNavigate("videos") }
+                    DrawerRow("Blog", Icons.Default.RssFeed, WebTextGray700) { scope.launch { leftDrawerState.close() }; onNavigate("blogs") }
+                    DrawerRow("Courses", Icons.Default.School, WebIndigo600) { scope.launch { leftDrawerState.close() }; onNavigate("courses") }
+
+                    Spacer(Modifier.height(14.dp))
+                    Surface(
+                        color = WebBgGray100,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Text(
+                                text = if (syncStatus.isSyncing) "Syncing Offline Data • ${syncStatus.percent}%" else "Offline Library Ready",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp,
+                                color = WebTextGray900
+                            )
+                            Text(
+                                text = "$offlineMcqs MCQs saved on device",
+                                fontSize = 11.sp,
+                                color = WebTextGray500
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -170,7 +245,7 @@ fun HomeScreen(
         Scaffold(
             topBar = {
                 Surface(color = WebCardWhite, shadowElevation = 2.dp) {
-                    Column {
+                    Column(modifier = Modifier.statusBarsPadding()) {
                         Row(
                             modifier = Modifier.fillMaxWidth().height(58.dp).padding(horizontal = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -201,7 +276,7 @@ fun HomeScreen(
                             }
                         }
 
-                        // Offline / Auto-Sync thin bar
+                        // Offline / Percentage Sync / Error status bar
                         if (!isOnline) {
                             Surface(color = WebAmber100, modifier = Modifier.fillMaxWidth()) {
                                 Row(
@@ -210,11 +285,29 @@ fun HomeScreen(
                                 ) {
                                     Icon(Icons.Default.OfflinePin, null, tint = WebAmber800, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Offline Mode • Study MCQs, Notes, Model Tests, Question Bank, Self Test & Revision without internet", fontSize = 11.sp, color = WebAmber800, fontWeight = FontWeight.Medium)
+                                    Text("Offline Mode • Study MCQs, Notes, Model Tests, Question Bank, Self Test & Archive offline", fontSize = 11.sp, color = WebAmber800, fontWeight = FontWeight.Medium)
                                 }
                             }
                         } else if (syncStatus.isSyncing) {
-                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = WebBlue600)
+                            Surface(color = Color(0xFFEFF6FF), modifier = Modifier.fillMaxWidth()) {
+                                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(syncStatus.label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = WebBlue600)
+                                        Text("${syncStatus.percent}%", fontSize = 12.sp, fontWeight = FontWeight.Black, color = WebBlue600)
+                                    }
+                                    Spacer(Modifier.height(4.dp))
+                                    LinearProgressIndicator(
+                                        progress = { (syncStatus.percent.coerceIn(0, 100) / 100f) },
+                                        modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)),
+                                        color = WebBlue600,
+                                        trackColor = Color(0xFFDBEAFE)
+                                    )
+                                }
+                            }
                         } else if (syncStatus.errorMessage != null) {
                             Surface(color = WebRed50, modifier = Modifier.fillMaxWidth()) {
                                 Row(
@@ -261,7 +354,13 @@ fun HomeScreen(
                         Text("Search Results (${searchResults.size})", fontWeight = FontWeight.Bold, color = WebTextGray800, modifier = Modifier.padding(bottom = 6.dp))
                     }
                     if (searchResults.isEmpty()) {
-                        item { Text("No matching MCQs found.", color = WebTextGray500) }
+                        item {
+                            EmptyStateCard(
+                                title = "Nothing found",
+                                subtitle = "No questions matched \"$searchQuery\". Try another keyword.",
+                                icon = Icons.Default.SearchOff
+                            )
+                        }
                     }
                     items(searchResults.size) { idx ->
                         val q = searchResults[idx]
@@ -567,14 +666,47 @@ private fun TopScorerRow(s: ScorerDto) {
 }
 
 @Composable
-private fun DrawerRow(label: String, icon: ImageVector, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically
+private fun DrawerSectionLabel(text: String) {
+    Text(
+        text = text,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Bold,
+        color = WebTextGray500,
+        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+    )
+}
+
+@Composable
+private fun DrawerRow(
+    label: String,
+    icon: ImageVector,
+    iconTint: Color,
+    active: Boolean = false,
+    onClick: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = if (active) Color(0xFFEFF6FF) else Color.Transparent,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp).clickable(onClick = onClick)
     ) {
-        Icon(icon, null, tint = WebTextGray500, modifier = Modifier.size(22.dp))
-        Spacer(Modifier.width(14.dp))
-        Text(label, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = WebTextGray800)
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier.size(34.dp).clip(RoundedCornerShape(8.dp)).background(iconTint.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, null, tint = iconTint, modifier = Modifier.size(19.dp))
+            }
+            Spacer(Modifier.width(12.dp))
+            Text(
+                label,
+                fontSize = 14.sp,
+                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                color = if (active) WebBlue600 else WebTextGray800
+            )
+        }
     }
 }
 

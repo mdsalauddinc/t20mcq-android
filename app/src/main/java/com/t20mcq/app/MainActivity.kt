@@ -1,16 +1,24 @@
 package com.t20mcq.app
 
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.*
 import com.t20mcq.app.data.local.SessionState
+import com.t20mcq.app.ui.components.FirstStartupDownloadScreen
 import com.t20mcq.app.ui.screens.*
 import com.t20mcq.app.ui.theme.T20McqTheme
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.light(Color.WHITE, Color.WHITE),
+            navigationBarStyle = SystemBarStyle.light(Color.WHITE, Color.WHITE)
+        )
         super.onCreate(savedInstanceState)
         val app = application as T20McqApplication
 
@@ -30,10 +38,20 @@ private fun T20McqRootApp(app: T20McqApplication) {
 
     var currentRoute by remember { mutableStateOf("home") }
     var pendingLiveSlug by remember { mutableStateOf<String?>(null) }
+    var dismissedInitialOverlay by remember { mutableStateOf(false) }
 
-    // AUTOMATICALLY seed Demo Data (before cPanel upload) or auto-sync full offline DB (once mobile-api is live!)
     LaunchedEffect(isOnline, session.token) {
         app.repository.initializeAndAutoSync(isOnline)
+    }
+
+    // First-time startup data download screen with bold percentage (0%..100%)
+    if (syncStatus.isInitialDownload && syncStatus.isSyncing && !dismissedInitialOverlay) {
+        FirstStartupDownloadScreen(
+            percent = syncStatus.percent,
+            statusLabel = syncStatus.label,
+            onContinueInBackground = { dismissedInitialOverlay = true }
+        )
+        return
     }
 
     BackHandler(enabled = currentRoute != "home") {

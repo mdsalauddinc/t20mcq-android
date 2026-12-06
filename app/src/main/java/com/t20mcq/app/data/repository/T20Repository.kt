@@ -28,6 +28,10 @@ sealed class ApiResult<out T> {
 data class AutoSyncStatus(
     val isSyncing: Boolean = false,
     val isLiveConnected: Boolean = false,
+    val isInitialDownload: Boolean = false,
+    val percent: Int = 0,
+    val completedItems: Int = 0,
+    val totalItems: Int = 0,
     val errorMessage: String? = null,
     val label: String = "Ready"
 )
@@ -98,7 +102,14 @@ class T20Repository(
         }
         if (!syncMutex.tryLock()) return@withContext
         try {
-            _syncStatus.value = AutoSyncStatus(isSyncing = true, isLiveConnected = false, errorMessage = null, label = "Connecting to t20mcq.com...")
+            val isFirstRun = dao.getCategoryCount() == 0
+            _syncStatus.value = AutoSyncStatus(
+                isSyncing = true,
+                isLiveConnected = false,
+                isInitialDownload = isFirstRun,
+                percent = 5,
+                label = "Connecting to t20mcq.com..."
+            )
 
             val healthOk = runCatching {
                 val h = api.health()
@@ -109,13 +120,16 @@ class T20Repository(
                 _syncStatus.value = AutoSyncStatus(
                     isSyncing = false,
                     isLiveConnected = false,
-                    errorMessage = "Could not connect to https://t20mcq.com/mobile-api/health. Please upload t20mcq-mobile-api-cpanel.zip to public_html/mobile-api/ on cPanel, then tap Retry.",
-                    label = "Waiting for cPanel API"
+                    isInitialDownload = false,
+                    percent = 0,
+                    errorMessage = "Could not connect to t20mcq.com. Check your internet connection and tap Retry.",
+                    label = "Connection Failed"
                 )
                 return@withContext
             }
 
-            // 1. Sync catalog (fast <1s so all Categories/Subjects/Chapters appear immediately)
+            // 1. Sync catalog (10% -> 20%)
+            _syncStatus.value = AutoSyncStatus(true, true, isFirstRun, percent = 12, label = "Downloading categories & subjects...")
             val catalogResp = runCatching { api.syncCatalog() }.getOrNull()
             if (catalogResp != null && catalogResp.isSuccessful && catalogResp.body()?.ok == true) {
                 storeCatalog(catalogResp.body()!!)
@@ -123,19 +137,23 @@ class T20Repository(
                 _syncStatus.value = AutoSyncStatus(
                     isSyncing = false,
                     isLiveConnected = false,
-                    errorMessage = "Connected to API, but database sync failed. Check database credentials in cPanel .env.",
+                    isInitialDownload = false,
+                    percent = 0,
+                    errorMessage = "Connected to server, but catalog sync failed. Please tap Retry.",
                     label = "Sync Error"
                 )
                 return@withContext
             }
 
-            // 2. Sync blogs, corrections & Live MCQ offline catalog (subjects, routine, archive, syllabus)
+            // 2. Sync Live MCQ catalog, blogs & corrections (20% -> 30%)
+            _syncStatus.value = AutoSyncStatus(true, true, isFirstRun, percent = 22, label = "Downloading Live MCQ, Routine & Syllabus...")
             runCatching {
                 val leCat = api.syncLiveExamsCatalog()
                 if (leCat.isSuccessful && leCat.body()?.ok == true) {
                     storeLiveExamCatalog(leCat.body()!!)
                 }
             }
+            _syncStatus.value = AutoSyncStatus(true, true, isFirstRun, percent = 28, label = "Downloading Blogs & Corrections...")
             runCatching {
                 val b = api.syncBlogs()
                 if (b.isSuccessful && b.body()?.ok == true) {
@@ -149,7 +167,7 @@ class T20Repository(
                 }
             }
 
-            // 3. Automatically sync all unlocked archives, chapters, model tests & question banks in background
+            // 3. Automatically sync all unlocked archives, chapters, model tests & question banks (30% -> 100%)
             val pendingArchives = dao.getPendingArchiveLiveExamIds()
             val pendingChapters = dao.getPendingUnlockedChapterIds()
             val pendingTests = dao.getPendingUnlockedModelTestIds()
@@ -157,33 +175,55 @@ class T20Repository(
             val totalTasks = pendingArchives.size + pendingChapters.size + pendingTests.size + pendingQbs.size
             var done = 0
 
+            fun emitProgress(section: String) {
+                val pct = if (totalTasks > 0) (30 + ((done.toFloat() / totalTasks) * 70f).toInt()).coerceIn(30, 99) else 100
+                _syncStatus.value = AutoSyncStatus(
+                    isSyncing = true,
+                    isLiveConnected = true,
+                    isInitialDownload = isFirstRun && done <= 3,
+                    percent = pct,
+                    completedItems = done,
+                    totalItems = totalTasks,
+                    label = "Downloading $section ($done/$totalTasks)"
+                )
+            }
+
             for (archId in pendingArchives) {
                 done++
-                _syncStatus.value = AutoSyncStatus(true, true, null, "Syncing offline library ($done/$totalTasks)...")
+                emitProgress("Archive Exams")
                 syncSingleArchiveExamInternal(archId)
-                delay(180L)
+                delay(140L)
             }
 
             for (chId in pendingChapters) {
                 done++
-                _syncStatus.value = AutoSyncStatus(true, true, null, "Syncing offline library ($done/$totalTasks)...")
+                emitProgress("MCQs & Notes")
                 syncSingleChapterInternal(chId)
-                delay(180L)
+                delay(140L)
             }
             for (mtId in pendingTests) {
                 done++
-                _syncStatus.value = AutoSyncStatus(true, true, null, "Syncing offline library ($done/$totalTasks)...")
+                emitProgress("Model Tests")
                 syncSingleModelTestInternal(mtId)
-                delay(180L)
+                delay(140L)
             }
             for (qbId in pendingQbs) {
                 done++
-                _syncStatus.value = AutoSyncStatus(true, true, null, "Syncing offline library ($done/$totalTasks)...")
+                emitProgress("Question Bank")
                 syncSingleQuestionBankInternal(qbId)
-                delay(180L)
+                delay(140L)
             }
 
-            _syncStatus.value = AutoSyncStatus(isSyncing = false, isLiveConnected = true, errorMessage = null, label = "Live • Offline Ready")
+            _syncStatus.value = AutoSyncStatus(
+                isSyncing = false,
+                isLiveConnected = true,
+                isInitialDownload = false,
+                percent = 100,
+                completedItems = totalTasks,
+                totalItems = totalTasks,
+                errorMessage = null,
+                label = "Offline Ready • 100%"
+            )
         } finally {
             syncMutex.unlock()
         }

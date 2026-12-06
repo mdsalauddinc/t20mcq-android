@@ -13,8 +13,8 @@ android {
         applicationId = "com.t20mcq.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 6
-        versionName = "3.2.0"
+        versionCode = 7
+        versionName = "3.3.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

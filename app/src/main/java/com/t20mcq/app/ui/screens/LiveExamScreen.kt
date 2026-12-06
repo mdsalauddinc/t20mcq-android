@@ -205,35 +205,31 @@ fun LiveExamScreen(
 
             if (selectedSubject == null) {
                 if (subjects.isEmpty()) {
-                    Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                        Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = WebCardWhite)) {
-                            Column(modifier = Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                if (isBusy) {
-                                    CircularProgressIndicator(color = WebRed600)
-                                    Spacer(Modifier.height(10.dp))
-                                    Text("Loading Live MCQ Subjects...", color = WebTextGray500)
-                                } else {
-                                    Text(
-                                        if (isOnline) "Tap Refresh to load Live MCQ subjects."
-                                        else "Connect once while online to sync Live MCQ Routine, Archive & Syllabus for offline use.",
-                                        color = WebTextGray700
-                                    )
-                                    if (isOnline) {
-                                        Spacer(Modifier.height(12.dp))
-                                        Button(
-                                            onClick = {
-                                                scope.launch {
-                                                    isBusy = true
-                                                    repository.refreshLiveExamCatalogIfOnline(true)
-                                                    isBusy = false
-                                                }
-                                            },
-                                            colors = ButtonDefaults.buttonColors(containerColor = WebRed600)
-                                        ) { Text("Refresh Now") }
-                                    }
-                                }
+                    if (isBusy) {
+                        Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                CircularProgressIndicator(color = WebRed600)
+                                Spacer(Modifier.height(10.dp))
+                                Text("Loading Live MCQ Subjects...", color = WebTextGray500)
                             }
                         }
+                    } else {
+                        EmptyStateCard(
+                            title = "Nothing found",
+                            subtitle = if (isOnline) "No Live MCQ subjects loaded yet. Tap Refresh to sync from t20mcq.com."
+                            else "Connect once while online to sync Live MCQ Routine, Archive & Syllabus for offline use.",
+                            icon = Icons.Default.EventBusy,
+                            actionLabel = if (isOnline) "Refresh Now" else null,
+                            onAction = if (isOnline) {
+                                {
+                                    scope.launch {
+                                        isBusy = true
+                                        repository.refreshLiveExamCatalogIfOnline(true)
+                                        isBusy = false
+                                    }
+                                }
+                            } else null
+                        )
                     }
                 } else {
                     LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -290,9 +286,11 @@ fun LiveExamScreen(
                         LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             if (todayList.isEmpty()) {
                                 item {
-                                    Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = WebCardWhite)) {
-                                        Text("No live exam scheduled for today in this subject. Check Routine or practice Archive offline!", color = WebTextGray500, modifier = Modifier.padding(18.dp))
-                                    }
+                                    EmptyStateCard(
+                                        title = "No live exam today",
+                                        subtitle = "Check the Routine tab for upcoming exams or practice past Archive exams offline!",
+                                        icon = Icons.Default.EventBusy
+                                    )
                                 }
                             }
                             items(todayList, key = { it.id }) { exam ->
@@ -335,9 +333,11 @@ fun LiveExamScreen(
                         LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             if (routineList.isEmpty()) {
                                 item {
-                                    Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = WebCardWhite)) {
-                                        Text("No upcoming exams in the routine yet.", color = WebTextGray500, modifier = Modifier.padding(18.dp))
-                                    }
+                                    EmptyStateCard(
+                                        title = "Nothing found in Routine",
+                                        subtitle = "No upcoming live exams are scheduled for this subject yet.",
+                                        icon = Icons.Default.CalendarMonth
+                                    )
                                 }
                             }
                             items(routineList, key = { it.id }) { exam ->
@@ -360,9 +360,11 @@ fun LiveExamScreen(
                         LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             if (archiveList.isEmpty()) {
                                 item {
-                                    Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = WebCardWhite)) {
-                                        Text("No archived exams yet in this subject.", color = WebTextGray500, modifier = Modifier.padding(18.dp))
-                                    }
+                                    EmptyStateCard(
+                                        title = "Nothing found in Archive",
+                                        subtitle = "No past archived exams are available for this subject yet.",
+                                        icon = Icons.Default.Archive
+                                    )
                                 }
                             }
                             items(archiveList, key = { it.id }) { exam ->
@@ -407,9 +409,11 @@ fun LiveExamScreen(
                         LazyColumn(contentPadding = PaddingValues(14.dp)) {
                             if (favList.isEmpty()) {
                                 item {
-                                    Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = WebCardWhite)) {
-                                        Text("No favourite questions yet. Tap the bookmark icon on any Archive Result or Retake question to save it here for offline revision!", color = WebTextGray500, modifier = Modifier.padding(18.dp))
-                                    }
+                                    EmptyStateCard(
+                                        title = "No favourites yet",
+                                        subtitle = "Tap the bookmark icon on any Archive Result or Retake question to save it here for offline revision.",
+                                        icon = Icons.Default.BookmarkBorder
+                                    )
                                 }
                             }
                             itemsIndexed(favList, key = { _, q -> q.id }) { idx, q ->
@@ -496,14 +500,12 @@ private fun ArchiveResultOfflineScreen(
                 }
                 if (questions.isEmpty()) {
                     item {
-                        Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = WebCardWhite)) {
-                            Text(
-                                if (isOnline) "No questions found for this archived exam."
-                                else "This archive exam hasn't finished syncing offline yet. Connect once to sync it.",
-                                color = WebTextGray500,
-                                modifier = Modifier.padding(18.dp)
-                            )
-                        }
+                        EmptyStateCard(
+                            title = "Nothing found",
+                            subtitle = if (isOnline) "No questions found for this archived exam."
+                            else "This archive exam hasn't finished syncing offline yet. Connect once to sync it.",
+                            icon = Icons.Default.Quiz
+                        )
                     }
                 }
                 itemsIndexed(questions, key = { _, q -> q.id }) { idx, q ->
@@ -568,9 +570,11 @@ private fun ArchiveMeritOfflineScreen(
                 }
                 if (rows.isEmpty()) {
                     item {
-                        Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = WebCardWhite)) {
-                            Text("No merit list entries available yet for this exam.", color = WebTextGray500, modifier = Modifier.padding(18.dp))
-                        }
+                        EmptyStateCard(
+                            title = "Nothing found",
+                            subtitle = "No merit list entries available yet for this exam.",
+                            icon = Icons.Default.Leaderboard
+                        )
                     }
                 }
                 items(rows, key = { it.rowKey }) { r ->
@@ -713,6 +717,13 @@ private fun ArchiveRetakeOfflineScreen(
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = WebBlue600)
                 }
+            } else if (!loading && questions.isEmpty()) {
+                EmptyStateCard(
+                    title = "Nothing found",
+                    subtitle = if (isOnline) "No questions found for this archived exam."
+                    else "Connect once while online to download this exam's questions for offline retake.",
+                    icon = Icons.Default.Quiz
+                )
             } else if (!examStarted) {
                 // Pre-Exam Start Card ("Start Exam" — works 100% offline!)
                 Box(modifier = Modifier.fillMaxSize().padding(18.dp), contentAlignment = Alignment.Center) {

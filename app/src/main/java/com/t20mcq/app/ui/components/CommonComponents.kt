@@ -20,8 +20,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -55,6 +57,141 @@ fun StatusChip(text: String, bg: Color, fg: Color) {
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
         )
+    }
+}
+
+@Composable
+fun EmptyStateCard(
+    title: String = "Nothing found",
+    subtitle: String = "There is no data available here right now.",
+    icon: ImageVector = Icons.Default.Inbox,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null
+) {
+    Box(
+        modifier = Modifier.fillMaxSize().padding(24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Card(
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = WebCardWhite),
+            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(
+                    modifier = Modifier.size(56.dp).clip(CircleShape).background(WebBgGray100),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(icon, contentDescription = null, tint = WebTextGray500, modifier = Modifier.size(28.dp))
+                }
+                Spacer(Modifier.height(12.dp))
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = WebTextGray900, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(6.dp))
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = WebTextGray500, textAlign = TextAlign.Center)
+                if (actionLabel != null && onAction != null) {
+                    Spacer(Modifier.height(14.dp))
+                    Button(
+                        onClick = onAction,
+                        colors = ButtonDefaults.buttonColors(containerColor = WebBlue600),
+                        shape = RoundedCornerShape(10.dp)
+                    ) { Text(actionLabel, fontWeight = FontWeight.Bold) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun FirstStartupDownloadScreen(
+    percent: Int,
+    statusLabel: String,
+    onContinueInBackground: (() -> Unit)? = null
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(WebBgGray100)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Card(
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = WebCardWhite),
+            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("T20", fontSize = 30.sp, fontWeight = FontWeight.Black, color = WebBlue600)
+                    Text("MCQ", fontSize = 30.sp, fontWeight = FontWeight.Black, color = Color(0xFF059669))
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Setting Up Offline Study Data",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = WebTextGray900
+                )
+                Spacer(Modifier.height(22.dp))
+
+                // Big Percentage Ring + Number
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(120.dp)) {
+                    CircularProgressIndicator(
+                        progress = { (percent.coerceIn(0, 100) / 100f) },
+                        modifier = Modifier.fillMaxSize(),
+                        color = WebBlue600,
+                        trackColor = WebBorderGray200,
+                        strokeWidth = 9.dp
+                    )
+                    Text(
+                        text = "$percent%",
+                        fontSize = 28.sp,
+                        fontWeight = FontWeight.Black,
+                        color = WebBlue600
+                    )
+                }
+
+                Spacer(Modifier.height(18.dp))
+
+                LinearProgressIndicator(
+                    progress = { (percent.coerceIn(0, 100) / 100f) },
+                    modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(50)),
+                    color = WebBlue600,
+                    trackColor = WebBorderGray200
+                )
+
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = statusLabel,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = WebTextGray700,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "Downloading MCQs, Notes, Archive & Syllabus so you can study offline anytime.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = WebTextGray500,
+                    textAlign = TextAlign.Center
+                )
+
+                if (onContinueInBackground != null && percent >= 25) {
+                    Spacer(Modifier.height(16.dp))
+                    TextButton(onClick = onContinueInBackground) {
+                        Text("Start Studying While Downloading →", fontWeight = FontWeight.Bold, color = WebBlue600)
+                    }
+                }
+            }
+        }
     }
 }
 

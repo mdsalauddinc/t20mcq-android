@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import com.t20mcq.app.data.local.entity.CategoryEntity
 import com.t20mcq.app.data.remote.dto.QuestionDto
 import com.t20mcq.app.data.repository.T20Repository
+import com.t20mcq.app.ui.components.EmptyStateCard
 import com.t20mcq.app.ui.components.InteractiveMcqCard
 import com.t20mcq.app.ui.components.StatusChip
 import com.t20mcq.app.ui.theme.*
@@ -85,21 +86,13 @@ fun ModelTestsScreen(
             }
             if (selectedCategory == null) {
                 if (categories.isEmpty()) {
-                    Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                        Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = WebCardWhite)) {
-                            Column(modifier = Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("No Model Tests synced yet.", style = MaterialTheme.typography.titleMedium, color = WebTextGray800)
-                                Spacer(Modifier.height(6.dp))
-                                Text("Tap Refresh to load latest Model Tests from t20mcq.com.", style = MaterialTheme.typography.bodySmall, color = WebTextGray500)
-                                if (isOnline) {
-                                    Spacer(Modifier.height(12.dp))
-                                    Button(onClick = { scope.launch { repository.initializeAndAutoSync(true) } }, colors = ButtonDefaults.buttonColors(containerColor = WebBlue600)) {
-                                        Text("Refresh Now")
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    EmptyStateCard(
+                        title = "Nothing found",
+                        subtitle = "No Model Tests available yet.",
+                        icon = Icons.Default.Description,
+                        actionLabel = if (isOnline) "Refresh" else null,
+                        onAction = if (isOnline) { { scope.launch { repository.initializeAndAutoSync(true) } } } else null
+                    )
                 } else {
                     LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(categories, key = { it.id }) { cat ->
@@ -120,40 +113,48 @@ fun ModelTestsScreen(
                 }
             } else {
                 val tests by repository.observeModelTests(selectedCategory!!.id).collectAsState(initial = emptyList())
-                LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(tests, key = { it.id }) { mt ->
-                        Card(
-                            modifier = Modifier.fillMaxWidth().clickable {
-                                if (mt.isLocked) {
-                                    notice = "Locked Model Test. Enroll in a course to unlock."
-                                    onOpenCourses()
-                                    return@clickable
-                                }
-                                scope.launch {
-                                    repository.ensureModelTestLoaded(mt.id, isOnline)
-                                    val (_, qs) = repository.getLocalModelTest(mt.id)
-                                    if (qs.isEmpty()) {
-                                        notice = if (isOnline) "No questions found in this model test." else "Connect once to sync this model test."
-                                    } else {
-                                        activeExamId = mt.id
-                                        activeExamTitle = mt.name
-                                        activeDurationMin = mt.duration.coerceAtLeast(1)
-                                        activeQuestions = qs.map {
-                                            QuestionDto(it.id, null, it.modelTestId, null, it.question, it.answer1, it.answer2, it.answer3, it.answer4, it.correctAnswer, it.explanation, it.title, it.html)
+                if (tests.isEmpty()) {
+                    EmptyStateCard(
+                        title = "Nothing found",
+                        subtitle = "No Model Tests found in ${selectedCategory!!.name}.",
+                        icon = Icons.Default.Description
+                    )
+                } else {
+                    LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(tests, key = { it.id }) { mt ->
+                            Card(
+                                modifier = Modifier.fillMaxWidth().clickable {
+                                    if (mt.isLocked) {
+                                        notice = "Locked Model Test. Enroll in a course to unlock."
+                                        onOpenCourses()
+                                        return@clickable
+                                    }
+                                    scope.launch {
+                                        repository.ensureModelTestLoaded(mt.id, isOnline)
+                                        val (_, qs) = repository.getLocalModelTest(mt.id)
+                                        if (qs.isEmpty()) {
+                                            notice = if (isOnline) "Nothing found in this model test." else "Connect once to sync this model test."
+                                        } else {
+                                            activeExamId = mt.id
+                                            activeExamTitle = mt.name
+                                            activeDurationMin = mt.duration.coerceAtLeast(1)
+                                            activeQuestions = qs.map {
+                                                QuestionDto(it.id, null, it.modelTestId, null, it.question, it.answer1, it.answer2, it.answer3, it.answer4, it.correctAnswer, it.explanation, it.title, it.html)
+                                            }
                                         }
                                     }
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                colors = CardDefaults.cardColors(containerColor = WebCardWhite)
+                            ) {
+                                Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(mt.name, style = MaterialTheme.typography.titleMedium, color = WebTextGray900)
+                                        Text("${mt.questionCount} Qs • ${mt.marks} Marks • ${mt.duration} min", style = MaterialTheme.typography.bodySmall, color = WebTextGray500)
+                                    }
+                                    if (mt.isLocked) StatusChip("Locked", WebRed100, WebRed600)
+                                    else StatusChip("Start", Color(0xFFDBEAFE), WebBlue600)
                                 }
-                            },
-                            shape = RoundedCornerShape(12.dp),
-                            colors = CardDefaults.cardColors(containerColor = WebCardWhite)
-                        ) {
-                            Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(mt.name, style = MaterialTheme.typography.titleMedium, color = WebTextGray900)
-                                    Text("${mt.questionCount} Qs • ${mt.marks} Marks • ${mt.duration} min", style = MaterialTheme.typography.bodySmall, color = WebTextGray500)
-                                }
-                                if (mt.isLocked) StatusChip("Locked", WebRed100, WebRed600)
-                                else StatusChip("Start", Color(0xFFDBEAFE), WebBlue600)
                             }
                         }
                     }
@@ -228,6 +229,16 @@ fun SelfTestBuilderScreen(
                             Switch(checked = negative25, onCheckedChange = { negative25 = it })
                         }
                     }
+                }
+            }
+
+            if (chapters.isEmpty() && qbs.isEmpty()) {
+                item {
+                    EmptyStateCard(
+                        title = "Nothing found",
+                        subtitle = "No synced chapters or question banks are ready yet. Connect once to download topics for offline Self Tests.",
+                        icon = Icons.Default.FolderOff
+                    )
                 }
             }
 

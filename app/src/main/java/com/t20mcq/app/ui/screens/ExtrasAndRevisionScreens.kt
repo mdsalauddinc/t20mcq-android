@@ -51,13 +51,11 @@ fun RevisionQuestionsScreen(
         LazyColumn(modifier = Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(14.dp)) {
             if (itemsList.isEmpty()) {
                 item {
-                    Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = WebCardWhite)) {
-                        Text(
-                            "No $title questions yet. Practice any MCQ, Model Test, or Self Test (even offline!) and your answers will automatically appear here for quick revision.",
-                            color = WebTextGray500,
-                            modifier = Modifier.padding(18.dp)
-                        )
-                    }
+                    EmptyStateCard(
+                        title = "Nothing found",
+                        subtitle = "No $title questions yet. Practice any MCQ, Model Test, Self Test, or Archive Retake and they will appear here.",
+                        icon = Icons.Default.Quiz
+                    )
                 }
             }
             itemsIndexed(itemsList, key = { _, r -> r.questionKey }) { idx, r ->
@@ -111,7 +109,13 @@ fun PerformanceAnalysisScreen(
             }
             item { Text("Recent Exam History (${attempts.size})", fontWeight = FontWeight.Bold, color = WebTextGray800) }
             if (attempts.isEmpty()) {
-                item { Text("Take a Model Test or Self Test to see detailed analytics here.", color = WebTextGray500) }
+                item {
+                    EmptyStateCard(
+                        title = "Nothing found",
+                        subtitle = "Take a Model Test, Self Test, or Archive Retake to see your exam history and analytics here.",
+                        icon = Icons.Default.Analytics
+                    )
+                }
             }
             items(attempts, key = { it.id }) { att ->
                 Card(shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = WebCardWhite)) {
@@ -154,7 +158,13 @@ fun BookmarksScreen(repository: T20Repository, onBack: () -> Unit) {
     ) { padding ->
         LazyColumn(modifier = Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(14.dp)) {
             if (bookmarks.isEmpty()) {
-                item { Text("Tap the bookmark icon on any MCQ while practicing to save it here.", color = WebTextGray500) }
+                item {
+                    EmptyStateCard(
+                        title = "No bookmarks yet",
+                        subtitle = "Tap the bookmark icon on any MCQ while practicing to save it for quick offline revision.",
+                        icon = Icons.Default.BookmarkBorder
+                    )
+                }
             }
             itemsIndexed(bookmarks, key = { _, q -> q.id }) { idx, q ->
                 InteractiveMcqCard(
@@ -189,9 +199,11 @@ fun CorrectionsScreen(repository: T20Repository, onBack: () -> Unit) {
         LazyColumn(modifier = Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (posts.isEmpty()) {
                 item {
-                    Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = WebCardWhite)) {
-                        Text("এখনো কোনো সংশোধনী পোস্ট প্রকাশ করা হয়নি।", color = WebTextGray500, modifier = Modifier.padding(18.dp))
-                    }
+                    EmptyStateCard(
+                        title = "Nothing found",
+                        subtitle = "এখনো কোনো সংশোধনী পোস্ট প্রকাশ করা হয়নি।",
+                        icon = Icons.Default.FactCheck
+                    )
                 }
             }
             items(posts, key = { it.id }) { p ->
@@ -241,6 +253,14 @@ fun BlogsScreen(repository: T20Repository, onBack: () -> Unit) {
                         }
                     }
                 }
+            }
+        } else if (blogs.isEmpty()) {
+            Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+                EmptyStateCard(
+                    title = "Nothing found",
+                    subtitle = "No blog articles synced yet.",
+                    icon = Icons.Default.Article
+                )
             }
         } else {
             LazyColumn(modifier = Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -299,12 +319,14 @@ fun VideosScreen(repository: T20Repository, isOnline: Boolean, onBack: () -> Uni
                 CircularProgressIndicator(color = WebBlue600)
             }
         } else if (videos.isEmpty()) {
-            Box(modifier = Modifier.fillMaxSize().padding(padding).padding(24.dp), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(errMsg ?: "No videos available yet.", color = WebTextGray500)
-                    Spacer(Modifier.height(10.dp))
-                    Button(onClick = { load() }) { Text("Retry") }
-                }
+            Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+                EmptyStateCard(
+                    title = "Nothing found",
+                    subtitle = errMsg ?: "No videos available yet.",
+                    icon = Icons.Default.VideoLibrary,
+                    actionLabel = "Retry",
+                    onAction = { load() }
+                )
             }
         } else {
             LazyColumn(modifier = Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -371,12 +393,14 @@ fun CoursesScreen(repository: T20Repository, isOnline: Boolean, onBack: () -> Un
                 CircularProgressIndicator(color = WebBlue600)
             }
         } else if (courses.isEmpty()) {
-            Box(modifier = Modifier.fillMaxSize().padding(padding).padding(24.dp), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(errMsg ?: "No active courses available.", color = WebTextGray500)
-                    Spacer(Modifier.height(10.dp))
-                    Button(onClick = { load() }) { Text("Retry") }
-                }
+            Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+                EmptyStateCard(
+                    title = "Nothing found",
+                    subtitle = errMsg ?: "No active courses available right now.",
+                    icon = Icons.Default.School,
+                    actionLabel = "Retry",
+                    onAction = { load() }
+                )
             }
         } else {
             LazyColumn(modifier = Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
