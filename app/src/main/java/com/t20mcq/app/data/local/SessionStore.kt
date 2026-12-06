@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.google.gson.Gson
+import com.t20mcq.app.data.remote.dto.HomeResponse
 import com.t20mcq.app.data.remote.dto.UserDto
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -27,6 +28,20 @@ class SessionStore(private val context: Context) {
         val TOKEN = stringPreferencesKey("auth_token")
         val USER_JSON = stringPreferencesKey("user_json")
         val LAST_SYNCED = stringPreferencesKey("last_synced_at")
+        val HOME_CACHE_JSON = stringPreferencesKey("home_cache_json")
+    }
+
+    val cachedHomeFlow: Flow<HomeResponse?> = context.sessionDataStore.data.map { prefs ->
+        val raw = prefs[Keys.HOME_CACHE_JSON]
+        if (!raw.isNullOrBlank()) {
+            runCatching { gson.fromJson(raw, HomeResponse::class.java) }.getOrNull()
+        } else null
+    }
+
+    suspend fun saveHomeCache(home: HomeResponse) {
+        context.sessionDataStore.edit { prefs ->
+            prefs[Keys.HOME_CACHE_JSON] = gson.toJson(home)
+        }
     }
 
     val sessionFlow: Flow<SessionState> = context.sessionDataStore.data.map { prefs ->

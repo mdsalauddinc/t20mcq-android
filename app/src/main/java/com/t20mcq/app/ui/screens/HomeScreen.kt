@@ -64,7 +64,7 @@ fun HomeScreen(
     var searchQuery by remember { mutableStateOf("") }
     var searchResults by remember { mutableStateOf<List<McqQuestionEntity>>(emptyList()) }
 
-    var homeData by remember { mutableStateOf<HomeResponse?>(null) }
+    val homeData by repository.observeCachedHome().collectAsState(initial = null)
     var scorerTab by remember { mutableIntStateOf(0) } // 0=Today, 1=Week, 2=Month
 
     val correctCount by repository.observeRevisionCount("CORRECT").collectAsState(initial = 0)
@@ -73,7 +73,7 @@ fun HomeScreen(
     val offlineMcqs by repository.observeOfflineMcqCount().collectAsState(initial = 0)
 
     LaunchedEffect(isOnline, session.token, syncStatus.isLiveConnected) {
-        if (isOnline) homeData = repository.fetchHome()
+        if (isOnline) repository.fetchHome()
     }
 
     LaunchedEffect(searchQuery) {
@@ -484,12 +484,16 @@ fun HomeScreen(
                 }
 
                 // 5. Top Scorers (Exact replica of mobile-home.blade.php lines 390-430)
+                val topScorers = homeData?.topScorers
+                val hasAnyScorers = topScorers != null && (
+                    topScorers.daily.isNotEmpty() || topScorers.weekly.isNotEmpty() || topScorers.monthly.isNotEmpty()
+                )
                 val scorers = when (scorerTab) {
-                    0 -> homeData?.topScorers?.daily.orEmpty()
-                    1 -> homeData?.topScorers?.weekly.orEmpty()
-                    else -> homeData?.topScorers?.monthly.orEmpty()
+                    0 -> topScorers?.daily.orEmpty()
+                    1 -> topScorers?.weekly.orEmpty()
+                    else -> topScorers?.monthly.orEmpty()
                 }
-                if (scorers.isNotEmpty()) {
+                if (hasAnyScorers) {
                     item {
                         Card(
                             shape = RoundedCornerShape(16.dp),
@@ -530,7 +534,16 @@ fun HomeScreen(
                                     }
                                 }
                                 Spacer(Modifier.height(12.dp))
-                                scorers.forEach { s -> TopScorerRow(s) }
+                                if (scorers.isEmpty()) {
+                                    Text(
+                                        "Nothing found for this period yet.",
+                                        fontSize = 13.sp,
+                                        color = WebTextGray500,
+                                        modifier = Modifier.padding(vertical = 8.dp)
+                                    )
+                                } else {
+                                    scorers.forEach { s -> TopScorerRow(s) }
+                                }
                             }
                         }
                     }

@@ -48,6 +48,7 @@ class T20Repository(
     val syncStatus: StateFlow<AutoSyncStatus> = _syncStatus.asStateFlow()
 
     val sessionFlow: Flow<SessionState> = sessionStore.sessionFlow
+    fun observeCachedHome(): Flow<HomeResponse?> = sessionStore.cachedHomeFlow
 
     // --- Offline Room Flows (100% Real Synced Data — Zero Dummy Data) ---
     fun observeMcqCategories() = dao.observeMcqCategories()
@@ -145,14 +146,12 @@ class T20Repository(
                 return@withContext
             }
 
-            // 2. Sync Live MCQ catalog, blogs & corrections (20% -> 30%)
+            // 2. Sync Home (Today's Live Exams & Top Scorers), Live MCQ catalog, blogs & corrections (20% -> 30%)
+            _syncStatus.value = AutoSyncStatus(true, true, isFirstRun, percent = 18, label = "Downloading Today's Live Exams & Top Scorers...")
+            fetchHome()
+
             _syncStatus.value = AutoSyncStatus(true, true, isFirstRun, percent = 22, label = "Downloading Live MCQ, Routine & Syllabus...")
-            runCatching {
-                val leCat = api.syncLiveExamsCatalog()
-                if (leCat.isSuccessful && leCat.body()?.ok == true) {
-                    storeLiveExamCatalog(leCat.body()!!)
-                }
-            }
+            syncLiveExamCatalogInternal()
             _syncStatus.value = AutoSyncStatus(true, true, isFirstRun, percent = 28, label = "Downloading Blogs & Corrections...")
             runCatching {
                 val b = api.syncBlogs()
@@ -264,11 +263,62 @@ class T20Repository(
 
     suspend fun refreshLiveExamCatalogIfOnline(isOnline: Boolean) = withContext(Dispatchers.IO) {
         if (!isOnline) return@withContext
-        runCatching {
+        syncLiveExamCatalogInternal()
+    }
+
+    private suspend fun syncLiveExamCatalogInternal() {
+        val fastOk = runCatching {
             val leCat = api.syncLiveExamsCatalog()
             if (leCat.isSuccessful && leCat.body()?.ok == true) {
                 storeLiveExamCatalog(leCat.body()!!)
+                true
+            } else false
+        }.getOrDefault(false)
+
+        if (fastOk) return
+
+        // Smart fallback for v3.0.0 servers: populate Room from /live-exams/categories -> subjects -> list
+        runCatching {
+            val catsResp = api.liveExamCategories()
+            if (!catsResp.isSuccessful || catsResp.body()?.ok != true) return@runCatching
+            val syncedArchives = dao.getSyncedArchiveLiveExamIds().toSet()
+            val subjectEntities = mutableListOf<LiveExamSubjectEntity>()
+            val examEntities = mutableListOf<LiveExamEntity>()
+
+            for (cat in catsResp.body()!!.data) {
+                val subsResp = runCatching { api.liveExamSubjects(cat.id) }.getOrNull() ?: continue
+                if (!subsResp.isSuccessful || subsResp.body()?.ok != true) continue
+                for (sub in subsResp.body()!!.data) {
+                    val listResp = runCatching { api.liveExamsList(sub.id) }.getOrNull()
+                    val body = if (listResp?.isSuccessful == true && listResp.body()?.ok == true) listResp.body() else null
+                    subjectEntities += LiveExamSubjectEntity(
+                        id = sub.id,
+                        categoryId = cat.id,
+                        name = sub.name,
+                        slug = sub.slug,
+                        todayExamCount = sub.todayExamCount,
+                        isLocked = sub.isLocked,
+                        syllabus = body?.syllabus
+                    )
+                    if (body != null) {
+                        fun mapExam(e: LiveExamDto, bucket: String) = LiveExamEntity(
+                            id = e.id, subjectId = sub.id, topic = e.topic, slug = e.slug,
+                            description = e.description, marks = e.marks, passingMarks = e.passingMarks,
+                            negativeMarks = e.negativeMarks, duration = e.duration, liveAt = e.liveAt,
+                            bucket = bucket, questionsCount = e.questionsCount, isLocked = e.isLocked,
+                            hasAttempted = e.hasAttempted, attemptScore = e.attemptScore,
+                            attemptCorrect = null, attemptWrong = null, attemptSkipped = null,
+                            isHtml = e.isHtml, isArchiveSynced = syncedArchives.contains(e.id)
+                        )
+                        body.today.forEach { examEntities += mapExam(it, "TODAY") }
+                        body.upcoming.forEach { examEntities += mapExam(it, "UPCOMING") }
+                        body.archive.forEach { examEntities += mapExam(it, "ARCHIVE") }
+                    }
+                    delay(80L)
+                }
             }
+            if (subjectEntities.isNotEmpty()) dao.insertLiveExamSubjects(subjectEntities)
+            if (examEntities.isNotEmpty()) dao.insertLiveExams(examEntities)
         }
     }
 
@@ -433,8 +483,10 @@ class T20Repository(
     suspend fun fetchHome(): HomeResponse? {
         val res = runCatching { api.home() }.getOrNull()
         if (res != null && res.isSuccessful && res.body()?.ok == true) {
-            res.body()!!.user?.let { sessionStore.updateUser(it) }
-            return res.body()
+            val body = res.body()!!
+            body.user?.let { sessionStore.updateUser(it) }
+            sessionStore.saveHomeCache(body)
+            return body
         }
         return null
     }
