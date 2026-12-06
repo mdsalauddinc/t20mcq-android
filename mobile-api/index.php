@@ -37,7 +37,7 @@ try {
         MobileApiCore::jsonResponse([
             'ok' => true,
             'service' => 'T20MCQ Mobile API',
-            'version' => '3.0.0',
+            'version' => '3.2.0',
             'server_time' => date('c'),
         ]);
     }
@@ -488,6 +488,188 @@ try {
         }
         unset($c);
         MobileApiCore::jsonResponse(['ok' => true, 'data' => $courses]);
+    }
+
+    // =========================================================================
+    // LIVE EXAMS OFFLINE SYNC (ROUTINE, ARCHIVE, SYLLABUS, FAVOURITES, MERIT)
+    // =========================================================================
+    if ($method === 'GET' && $path === '/sync/live-exams-catalog') {
+        $user = $api->currentUser();
+        $today = date('Y-m-d');
+        $unlockedCats = $api->getUnlockedCategoryIds($user);
+        $isAdmin = $api->isAdmin($user);
+        $limit = $api->unlockLimit();
+
+        $stmtCats = $api->pdo->prepare('
+            SELECT c.id, c.name, c.slug, c.parent_id
+            FROM categories c
+            WHERE c.live_exam = 1 AND c.active = 1
+            ORDER BY c.id ASC
+        ');
+        $stmtCats->execute();
+        $cats = $stmtCats->fetchAll();
+
+        $subjectsOut = [];
+        $seenSubjectIds = [];
+        foreach ($cats as $cat) {
+            $catId = (int) $cat['id'];
+            $hasPurchased = $isAdmin || in_array($catId, $unlockedCats, true);
+            $stmtSubs = $api->pdo->prepare('
+                SELECT s.id, s.name, s.slug,
+                       (SELECT COUNT(*) FROM live_exams le WHERE le.subject_id = s.id AND le.live_at = ?) AS today_exam_count,
+                       (SELECT sy.syllabus FROM syllabi sy WHERE sy.subject_id = s.id LIMIT 1) AS syllabus
+                FROM subjects s
+                INNER JOIN category_subject cs ON cs.subject_id = s.id
+                WHERE cs.category_id = ? AND s.live_exam = 1
+                ORDER BY s.id ASC
+            ');
+            $stmtSubs->execute([$today, $catId]);
+            foreach ($stmtSubs->fetchAll() as $idx => $s) {
+                $sid = (int) $s['id'];
+                if (isset($seenSubjectIds[$sid])) continue;
+                $seenSubjectIds[$sid] = true;
+                $subjectsOut[] = [
+                    'id' => $sid,
+                    'category_id' => $catId,
+                    'name' => $s['name'],
+                    'slug' => $s['slug'],
+                    'today_exam_count' => (int) $s['today_exam_count'],
+                    'is_locked' => !$hasPurchased && $idx >= $limit,
+                    'syllabus' => $s['syllabus'] ?: null,
+                ];
+            }
+        }
+
+        $attemptsByExam = [];
+        $favQuestionIds = [];
+        if ($user) {
+            $stmtAtt = $api->pdo->prepare('SELECT live_exam_id, score, correct_answers, wrong_answers, skipped_questions FROM live_exam_user_attempts WHERE user_id = ?');
+            $stmtAtt->execute([(int) $user['id']]);
+            foreach ($stmtAtt->fetchAll() as $a) {
+                $attemptsByExam[(int) $a['live_exam_id']] = $a;
+            }
+            $stmtFav = $api->pdo->prepare('SELECT live_exam_question_id FROM live_exam_favourites WHERE user_id = ?');
+            $stmtFav->execute([(int) $user['id']]);
+            $favQuestionIds = array_map('intval', $stmtFav->fetchAll(PDO::FETCH_COLUMN));
+        }
+
+        $stmtExams = $api->pdo->query('
+            SELECT le.id, le.subject_id, le.topic, le.slug, le.description, le.marks, le.passing_marks,
+                   le.negative_marks, le.duration, le.live_at,
+                   (le.html_content IS NOT NULL AND le.html_content != "") AS is_html,
+                   (SELECT COUNT(*) FROM live_exam_questions q WHERE q.live_exam_id = le.id) AS questions_count
+            FROM live_exams le
+            ORDER BY le.live_at DESC, le.id DESC
+            LIMIT 500
+        ');
+        $examsOut = [];
+        foreach ($stmtExams->fetchAll() as $e) {
+            $eid = (int) $e['id'];
+            $att = $attemptsByExam[$eid] ?? null;
+            $bucket = $e['live_at'] === $today ? 'TODAY' : ($e['live_at'] > $today ? 'UPCOMING' : 'ARCHIVE');
+            $examsOut[] = [
+                'id' => $eid,
+                'subject_id' => (int) $e['subject_id'],
+                'topic' => $e['topic'],
+                'slug' => $e['slug'],
+                'description' => $e['description'],
+                'marks' => (int) $e['marks'],
+                'passing_marks' => (int) $e['passing_marks'],
+                'negative_marks' => (int) ($e['negative_marks'] ?? 0),
+                'duration' => (int) $e['duration'],
+                'live_at' => $e['live_at'],
+                'bucket' => $bucket,
+                'questions_count' => (int) $e['questions_count'],
+                'is_locked' => $api->isLiveExamLocked($e, $user),
+                'has_attempted' => $att !== null,
+                'attempt_score' => $att !== null ? (float) $att['score'] : null,
+                'attempt_correct' => $att !== null ? (int) $att['correct_answers'] : null,
+                'attempt_wrong' => $att !== null ? (int) $att['wrong_answers'] : null,
+                'attempt_skipped' => $att !== null ? (int) $att['skipped_questions'] : null,
+                'is_html' => (bool) $e['is_html'],
+            ];
+        }
+
+        MobileApiCore::jsonResponse([
+            'ok' => true,
+            'today' => $today,
+            'subjects' => $subjectsOut,
+            'exams' => $examsOut,
+            'favourite_question_ids' => $favQuestionIds,
+        ]);
+    }
+
+    if ($method === 'GET' && preg_match('#^/sync/live-exam-archive/(\d+)$#', $path, $m)) {
+        $user = $api->currentUser();
+        $examId = (int) $m[1];
+        $today = date('Y-m-d');
+
+        $stmt = $api->pdo->prepare('SELECT * FROM live_exams WHERE id = ? LIMIT 1');
+        $stmt->execute([$examId]);
+        $exam = $stmt->fetch();
+        if (!$exam) {
+            MobileApiCore::jsonError('Exam not found.', 404);
+        }
+        if ($exam['live_at'] >= $today) {
+            MobileApiCore::jsonError('Archive data is only published after the live exam day.', 403);
+        }
+        if ($api->isLiveExamLocked($exam, $user)) {
+            MobileApiCore::jsonError('This archived exam is locked. Enroll in a course to unlock it.', 403);
+        }
+
+        $stmtQ = $api->pdo->prepare('SELECT id, live_exam_id, question, answer1, answer2, answer3, answer4, correct_answer, explanation, title, html FROM live_exam_questions WHERE live_exam_id = ? ORDER BY id ASC');
+        $stmtQ->execute([$examId]);
+        $questions = formatQuestionRows($stmtQ->fetchAll());
+        foreach ($questions as &$q) {
+            $q['live_exam_id'] = (int) $q['live_exam_id'];
+        }
+        unset($q);
+
+        $userAnswers = [];
+        if ($user) {
+            $stmtAtt = $api->pdo->prepare('SELECT id FROM live_exam_user_attempts WHERE user_id = ? AND live_exam_id = ? LIMIT 1');
+            $stmtAtt->execute([(int) $user['id'], $examId]);
+            $attId = $stmtAtt->fetchColumn();
+            if ($attId) {
+                $stmtUa = $api->pdo->prepare('SELECT live_exam_question_id, answer FROM live_exam_answers WHERE live_exam_user_attempt_id = ?');
+                $stmtUa->execute([(int) $attId]);
+                foreach ($stmtUa->fetchAll() as $row) {
+                    $userAnswers[(string) $row['live_exam_question_id']] = (string) $row['answer'];
+                }
+            }
+        }
+
+        $stmtList = $api->pdo->prepare('
+            SELECT a.user_id, u.name, a.score, a.correct_answers, a.wrong_answers, a.time_taken
+            FROM live_exam_user_attempts a
+            INNER JOIN users u ON u.id = a.user_id
+            WHERE a.live_exam_id = ?
+            ORDER BY a.score DESC, a.is_omr DESC, (a.time_taken IS NULL) ASC, a.time_taken ASC
+            LIMIT 50
+        ');
+        $stmtList->execute([$examId]);
+        $meritList = [];
+        foreach ($stmtList->fetchAll() as $idx => $r) {
+            $meritList[] = [
+                'rank' => $idx + 1,
+                'user_id' => (int) $r['user_id'],
+                'name' => $r['name'],
+                'score' => (float) $r['score'],
+                'correct_answers' => (int) $r['correct_answers'],
+                'wrong_answers' => (int) $r['wrong_answers'],
+                'time_taken' => $r['time_taken'] !== null ? (int) $r['time_taken'] : null,
+                'is_me' => $user !== null && (int) $r['user_id'] === (int) $user['id'],
+            ];
+        }
+
+        MobileApiCore::jsonResponse([
+            'ok' => true,
+            'live_exam_id' => $examId,
+            'subject_id' => (int) $exam['subject_id'],
+            'questions' => $questions,
+            'user_answers' => $userAnswers,
+            'merit_list' => $meritList,
+        ]);
     }
 
     // =========================================================================

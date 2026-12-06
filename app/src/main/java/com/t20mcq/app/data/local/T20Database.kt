@@ -22,9 +22,13 @@ import com.t20mcq.app.data.local.entity.*
         BlogEntity::class,
         CorrectionPostEntity::class,
         RevisionAnswerEntity::class,
-        OfflineAttemptEntity::class
+        OfflineAttemptEntity::class,
+        LiveExamSubjectEntity::class,
+        LiveExamEntity::class,
+        LiveExamQuestionEntity::class,
+        LiveExamMeritEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class T20Database : RoomDatabase() {

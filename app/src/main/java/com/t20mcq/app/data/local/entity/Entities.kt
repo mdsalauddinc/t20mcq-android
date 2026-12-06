@@ -179,7 +179,7 @@ data class RevisionAnswerEntity(
 @Entity(tableName = "offline_attempts")
 data class OfflineAttemptEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    val type: String, // "MODEL_TEST" or "SELF_TEST"
+    val type: String, // "MODEL_TEST", "SELF_TEST", or "ARCHIVE_RETAKE"
     val refId: Int,
     val title: String,
     val totalQuestions: Int,
@@ -191,4 +191,72 @@ data class OfflineAttemptEntity(
     val percentage: Double,
     val timeTakenSeconds: Int,
     val createdAtMillis: Long = System.currentTimeMillis()
+)
+
+// --- Live MCQ Offline Cache Entities (Routine, Archive, Result, Merit List, Retake, Fav, Syllabus) ---
+@Entity(tableName = "live_exam_subjects")
+data class LiveExamSubjectEntity(
+    @PrimaryKey val id: Int,
+    val categoryId: Int,
+    val name: String,
+    val slug: String,
+    val todayExamCount: Int,
+    val isLocked: Boolean,
+    val syllabus: String?
+)
+
+@Entity(tableName = "live_exams", indices = [Index("subjectId"), Index("bucket")])
+data class LiveExamEntity(
+    @PrimaryKey val id: Int,
+    val subjectId: Int,
+    val topic: String,
+    val slug: String,
+    val description: String?,
+    val marks: Int,
+    val passingMarks: Int,
+    val negativeMarks: Int,
+    val duration: Int,
+    val liveAt: String,
+    val bucket: String, // "TODAY", "UPCOMING", "ARCHIVE"
+    val questionsCount: Int,
+    val isLocked: Boolean,
+    val hasAttempted: Boolean,
+    val attemptScore: Double?,
+    val attemptCorrect: Int?,
+    val attemptWrong: Int?,
+    val attemptSkipped: Int?,
+    val isHtml: Boolean,
+    val isArchiveSynced: Boolean = false
+)
+
+@Entity(tableName = "live_exam_questions", indices = [Index("liveExamId"), Index("subjectId"), Index("isFavourite")])
+data class LiveExamQuestionEntity(
+    @PrimaryKey val id: Int,
+    val liveExamId: Int,
+    val subjectId: Int,
+    val question: String?,
+    val answer1: String?,
+    val answer2: String?,
+    val answer3: String?,
+    val answer4: String?,
+    val correctAnswer: String?,
+    val explanation: String?,
+    val title: String?,
+    val html: String?,
+    val userAnswer: String?,
+    val isFavourite: Boolean = false
+)
+
+@Entity(tableName = "live_exam_merit_rows", indices = [Index("liveExamId")])
+data class LiveExamMeritEntity(
+    @PrimaryKey val rowKey: String, // "${liveExamId}_${rank}"
+    val liveExamId: Int,
+    val rank: Int,
+    val userId: Int,
+    val name: String,
+    val score: Double,
+    val correctAnswers: Int,
+    val wrongAnswers: Int,
+    val timeTaken: Int?,
+    val isMe: Boolean
 )

@@ -210,4 +210,56 @@ interface T20Dao {
 
     @Query("SELECT * FROM offline_attempts ORDER BY createdAtMillis DESC LIMIT 50")
     fun observeOfflineAttempts(): Flow<List<OfflineAttemptEntity>>
+
+    // --- Live MCQ Offline Tables (Routine, Archive, Result, Merit List, Retake, Fav, Syllabus) ---
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertLiveExamSubjects(items: List<LiveExamSubjectEntity>)
+
+    @Query("SELECT * FROM live_exam_subjects ORDER BY id ASC")
+    fun observeLiveExamSubjects(): Flow<List<LiveExamSubjectEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertLiveExams(items: List<LiveExamEntity>)
+
+    @Query("SELECT id FROM live_exams WHERE isArchiveSynced = 1")
+    suspend fun getSyncedArchiveLiveExamIds(): List<Int>
+
+    @Query("SELECT id FROM live_exams WHERE bucket = 'ARCHIVE' AND isLocked = 0 AND isArchiveSynced = 0 ORDER BY liveAt DESC LIMIT 30")
+    suspend fun getPendingArchiveLiveExamIds(): List<Int>
+
+    @Query("UPDATE live_exams SET isArchiveSynced = 1 WHERE id = :examId")
+    suspend fun markLiveExamArchiveSynced(examId: Int)
+
+    @Query("SELECT * FROM live_exams WHERE subjectId = :subjectId AND bucket = :bucket ORDER BY liveAt DESC, id DESC")
+    fun observeLiveExamsByBucket(subjectId: Int, bucket: String): Flow<List<LiveExamEntity>>
+
+    @Query("SELECT * FROM live_exams WHERE subjectId = :subjectId AND bucket = 'UPCOMING' ORDER BY liveAt ASC, id ASC")
+    fun observeLiveExamRoutine(subjectId: Int): Flow<List<LiveExamEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertLiveExamQuestions(items: List<LiveExamQuestionEntity>)
+
+    @Query("SELECT id FROM live_exam_questions WHERE isFavourite = 1")
+    suspend fun getFavouriteLiveExamQuestionIds(): List<Int>
+
+    @Query("SELECT * FROM live_exam_questions WHERE liveExamId = :examId ORDER BY id ASC")
+    fun observeLiveExamQuestions(examId: Int): Flow<List<LiveExamQuestionEntity>>
+
+    @Query("SELECT * FROM live_exam_questions WHERE liveExamId = :examId ORDER BY id ASC")
+    suspend fun getLiveExamQuestionsSync(examId: Int): List<LiveExamQuestionEntity>
+
+    @Query("SELECT * FROM live_exam_questions WHERE subjectId = :subjectId AND isFavourite = 1 ORDER BY id DESC")
+    fun observeFavouriteLiveExamQuestions(subjectId: Int): Flow<List<LiveExamQuestionEntity>>
+
+    @Query("UPDATE live_exam_questions SET isFavourite = :fav WHERE id = :questionId")
+    suspend fun setLiveExamQuestionFavourite(questionId: Int, fav: Boolean)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertLiveExamMeritRows(items: List<LiveExamMeritEntity>)
+
+    @Query("DELETE FROM live_exam_merit_rows WHERE liveExamId = :examId")
+    suspend fun clearLiveExamMeritRows(examId: Int)
+
+    @Query("SELECT * FROM live_exam_merit_rows WHERE liveExamId = :examId ORDER BY rank ASC")
+    fun observeLiveExamMeritRows(examId: Int): Flow<List<LiveExamMeritEntity>>
 }

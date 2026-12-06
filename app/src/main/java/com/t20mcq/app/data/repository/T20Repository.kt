@@ -69,6 +69,23 @@ class T20Repository(
     fun observeRevisionCount(status: String) = dao.observeRevisionCount(status)
     fun observeOfflineMcqCount() = dao.observeOfflineMcqCount()
 
+    // --- Live MCQ Offline Room Flows ---
+    fun observeLiveExamSubjects() = dao.observeLiveExamSubjects()
+    fun observeTodayLiveExams(subjectId: Int) = dao.observeLiveExamsByBucket(subjectId, "TODAY")
+    fun observeLiveExamRoutine(subjectId: Int) = dao.observeLiveExamRoutine(subjectId)
+    fun observeArchiveLiveExams(subjectId: Int) = dao.observeLiveExamsByBucket(subjectId, "ARCHIVE")
+    fun observeLiveExamQuestions(examId: Int) = dao.observeLiveExamQuestions(examId)
+    fun observeFavouriteLiveExamQuestions(subjectId: Int) = dao.observeFavouriteLiveExamQuestions(subjectId)
+    fun observeLiveExamMeritRows(examId: Int) = dao.observeLiveExamMeritRows(examId)
+
+    suspend fun toggleLiveExamFavourite(questionId: Int, currentFav: Boolean) {
+        dao.setLiveExamQuestionFavourite(questionId, !currentFav)
+    }
+
+    suspend fun getArchiveExamQuestionsSync(examId: Int): List<LiveExamQuestionEntity> {
+        return dao.getLiveExamQuestionsSync(examId)
+    }
+
     /**
      * Automatically connects to live https://t20mcq.com/mobile-api/ and syncs
      * catalog + all unlocked MCQs, Notes, Model Tests, Question Banks, Blogs & Corrections
@@ -112,7 +129,13 @@ class T20Repository(
                 return@withContext
             }
 
-            // 2. Sync blogs & corrections automatically
+            // 2. Sync blogs, corrections & Live MCQ offline catalog (subjects, routine, archive, syllabus)
+            runCatching {
+                val leCat = api.syncLiveExamsCatalog()
+                if (leCat.isSuccessful && leCat.body()?.ok == true) {
+                    storeLiveExamCatalog(leCat.body()!!)
+                }
+            }
             runCatching {
                 val b = api.syncBlogs()
                 if (b.isSuccessful && b.body()?.ok == true) {
@@ -126,12 +149,20 @@ class T20Repository(
                 }
             }
 
-            // 3. Automatically sync all unlocked chapters, model tests & question banks in background
+            // 3. Automatically sync all unlocked archives, chapters, model tests & question banks in background
+            val pendingArchives = dao.getPendingArchiveLiveExamIds()
             val pendingChapters = dao.getPendingUnlockedChapterIds()
             val pendingTests = dao.getPendingUnlockedModelTestIds()
             val pendingQbs = dao.getPendingUnlockedQuestionBankIds()
-            val totalTasks = pendingChapters.size + pendingTests.size + pendingQbs.size
+            val totalTasks = pendingArchives.size + pendingChapters.size + pendingTests.size + pendingQbs.size
             var done = 0
+
+            for (archId in pendingArchives) {
+                done++
+                _syncStatus.value = AutoSyncStatus(true, true, null, "Syncing offline library ($done/$totalTasks)...")
+                syncSingleArchiveExamInternal(archId)
+                delay(180L)
+            }
 
             for (chId in pendingChapters) {
                 done++
@@ -180,6 +211,87 @@ class T20Repository(
         val syncedIds = dao.getSyncedModelTestIds()
         if (!syncedIds.contains(mtId)) {
             syncSingleModelTestInternal(mtId)
+        }
+    }
+
+    suspend fun ensureLiveExamArchiveLoaded(examId: Int, isOnline: Boolean) = withContext(Dispatchers.IO) {
+        if (!isOnline) return@withContext
+        val syncedIds = dao.getSyncedArchiveLiveExamIds()
+        if (!syncedIds.contains(examId)) {
+            syncSingleArchiveExamInternal(examId)
+        }
+    }
+
+    suspend fun refreshLiveExamCatalogIfOnline(isOnline: Boolean) = withContext(Dispatchers.IO) {
+        if (!isOnline) return@withContext
+        runCatching {
+            val leCat = api.syncLiveExamsCatalog()
+            if (leCat.isSuccessful && leCat.body()?.ok == true) {
+                storeLiveExamCatalog(leCat.body()!!)
+            }
+        }
+    }
+
+    private suspend fun storeLiveExamCatalog(body: LiveExamCatalogSyncResponse) {
+        val syncedArchives = dao.getSyncedArchiveLiveExamIds().toSet()
+        dao.insertLiveExamSubjects(body.subjects.map {
+            LiveExamSubjectEntity(it.id, it.categoryId, it.name, it.slug, it.todayExamCount, it.isLocked, it.syllabus)
+        })
+        dao.insertLiveExams(body.exams.map {
+            LiveExamEntity(
+                id = it.id, subjectId = it.subjectId, topic = it.topic, slug = it.slug,
+                description = it.description, marks = it.marks, passingMarks = it.passingMarks,
+                negativeMarks = it.negativeMarks, duration = it.duration, liveAt = it.liveAt,
+                bucket = it.bucket, questionsCount = it.questionsCount, isLocked = it.isLocked,
+                hasAttempted = it.hasAttempted, attemptScore = it.attemptScore,
+                attemptCorrect = it.attemptCorrect, attemptWrong = it.attemptWrong,
+                attemptSkipped = it.attemptSkipped, isHtml = it.isHtml,
+                isArchiveSynced = syncedArchives.contains(it.id)
+            )
+        })
+    }
+
+    private suspend fun syncSingleArchiveExamInternal(examId: Int) {
+        runCatching {
+            val resp = api.syncLiveExamArchive(examId)
+            if (resp.isSuccessful && resp.body()?.ok == true) {
+                val body = resp.body()!!
+                val localFavs = dao.getFavouriteLiveExamQuestionIds().toSet()
+                dao.insertLiveExamQuestions(body.questions.map { q ->
+                    LiveExamQuestionEntity(
+                        id = q.id,
+                        liveExamId = examId,
+                        subjectId = body.subjectId,
+                        question = q.question,
+                        answer1 = q.answer1,
+                        answer2 = q.answer2,
+                        answer3 = q.answer3,
+                        answer4 = q.answer4,
+                        correctAnswer = q.correctAnswer,
+                        explanation = q.explanation,
+                        title = q.title,
+                        html = q.html,
+                        userAnswer = body.userAnswers[q.id.toString()],
+                        isFavourite = localFavs.contains(q.id)
+                    )
+                })
+                dao.clearLiveExamMeritRows(examId)
+                dao.insertLiveExamMeritRows(body.meritList.map { m ->
+                    LiveExamMeritEntity(
+                        rowKey = "${examId}_${m.rank}",
+                        liveExamId = examId,
+                        rank = m.rank,
+                        userId = m.userId,
+                        name = m.name,
+                        score = m.score,
+                        correctAnswers = m.correctAnswers,
+                        wrongAnswers = m.wrongAnswers,
+                        timeTaken = m.timeTaken,
+                        isMe = m.isMe
+                    )
+                })
+                dao.markLiveExamArchiveSynced(examId)
+            }
         }
     }
 

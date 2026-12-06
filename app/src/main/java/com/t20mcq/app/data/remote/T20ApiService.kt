@@ -48,6 +48,12 @@ interface T20ApiService {
     @GET("sync/blogs")
     suspend fun syncBlogs(): Response<BlogsResponse>
 
+    @GET("sync/live-exams-catalog")
+    suspend fun syncLiveExamsCatalog(): Response<LiveExamCatalogSyncResponse>
+
+    @GET("sync/live-exam-archive/{examId}")
+    suspend fun syncLiveExamArchive(@Path("examId") examId: Int): Response<LiveExamArchiveSyncResponse>
+
     @GET("corrections")
     suspend fun corrections(): Response<CorrectionsResponse>
 

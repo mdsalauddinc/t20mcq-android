@@ -318,3 +318,64 @@ data class UserDashboardResponse(
     val performance: DashboardPerformanceDto = DashboardPerformanceDto(),
     @SerializedName("recent_exams") val recentExams: List<RecentLiveAttemptDto> = emptyList()
 )
+
+// --- Live MCQ Offline Sync DTOs ---
+data class LiveExamSubjectSyncDto(
+    val id: Int,
+    @SerializedName("category_id") val categoryId: Int,
+    val name: String,
+    val slug: String,
+    @SerializedName("today_exam_count") val todayExamCount: Int,
+    @SerializedName("is_locked") val isLocked: Boolean,
+    val syllabus: String?
+)
+
+data class LiveExamSyncItemDto(
+    val id: Int,
+    @SerializedName("subject_id") val subjectId: Int,
+    val topic: String,
+    val slug: String,
+    val description: String?,
+    val marks: Int,
+    @SerializedName("passing_marks") val passingMarks: Int,
+    @SerializedName("negative_marks") val negativeMarks: Int,
+    val duration: Int,
+    @SerializedName("live_at") val liveAt: String,
+    val bucket: String,
+    @SerializedName("questions_count") val questionsCount: Int,
+    @SerializedName("is_locked") val isLocked: Boolean,
+    @SerializedName("has_attempted") val hasAttempted: Boolean,
+    @SerializedName("attempt_score") val attemptScore: Double?,
+    @SerializedName("attempt_correct") val attemptCorrect: Int?,
+    @SerializedName("attempt_wrong") val attemptWrong: Int?,
+    @SerializedName("attempt_skipped") val attemptSkipped: Int?,
+    @SerializedName("is_html") val isHtml: Boolean
+)
+
+data class LiveExamCatalogSyncResponse(
+    val ok: Boolean = false,
+    val today: String = "",
+    val subjects: List<LiveExamSubjectSyncDto> = emptyList(),
+    val exams: List<LiveExamSyncItemDto> = emptyList(),
+    @SerializedName("favourite_question_ids") val favouriteQuestionIds: List<Int> = emptyList()
+)
+
+data class LiveExamArchiveMeritDto(
+    val rank: Int,
+    @SerializedName("user_id") val userId: Int,
+    val name: String,
+    val score: Double,
+    @SerializedName("correct_answers") val correctAnswers: Int,
+    @SerializedName("wrong_answers") val wrongAnswers: Int,
+    @SerializedName("time_taken") val timeTaken: Int?,
+    @SerializedName("is_me") val isMe: Boolean = false
+)
+
+data class LiveExamArchiveSyncResponse(
+    val ok: Boolean = false,
+    @SerializedName("live_exam_id") val liveExamId: Int = 0,
+    @SerializedName("subject_id") val subjectId: Int = 0,
+    val questions: List<QuestionDto> = emptyList(),
+    @SerializedName("user_answers") val userAnswers: Map<String, String> = emptyMap(),
+    @SerializedName("merit_list") val meritList: List<LiveExamArchiveMeritDto> = emptyList()
+)
