@@ -1,0 +1,15 @@
+# Gradle & Android Studio
+.gradle/
+build/
+app/build/
+local.properties
+*.iml
+.idea/
+*.keystore
+*.jks
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Secrets
+mobile-api/.env
