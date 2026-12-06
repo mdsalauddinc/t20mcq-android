@@ -11,6 +11,7 @@ import com.t20mcq.app.util.ExamGrader
 import com.t20mcq.app.util.HtmlHelper
 import com.t20mcq.app.util.LocalGradeResult
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -136,16 +137,19 @@ class T20Repository(
                 done++
                 _syncStatus.value = AutoSyncStatus(true, true, null, "Syncing offline library ($done/$totalTasks)...")
                 syncSingleChapterInternal(chId)
+                delay(180L)
             }
             for (mtId in pendingTests) {
                 done++
                 _syncStatus.value = AutoSyncStatus(true, true, null, "Syncing offline library ($done/$totalTasks)...")
                 syncSingleModelTestInternal(mtId)
+                delay(180L)
             }
             for (qbId in pendingQbs) {
                 done++
                 _syncStatus.value = AutoSyncStatus(true, true, null, "Syncing offline library ($done/$totalTasks)...")
                 syncSingleQuestionBankInternal(qbId)
+                delay(180L)
             }
 
             _syncStatus.value = AutoSyncStatus(isSyncing = false, isLiveConnected = true, errorMessage = null, label = "Live • Offline Ready")
@@ -283,29 +287,24 @@ class T20Repository(
         return null
     }
 
-    suspend fun fetchCourses(): List<CourseDto> {
-        val res = runCatching { api.courses() }.getOrNull()
-        return if (res != null && res.isSuccessful && res.body()?.ok == true) res.body()!!.data else emptyList()
+    suspend fun fetchCourses(): ApiResult<List<CourseDto>> = safeCall {
+        ApiResult.Success(parseBodyOrError(api.courses()).data)
     }
 
-    suspend fun fetchVideos(): List<VideoDto> {
-        val res = runCatching { api.videos() }.getOrNull()
-        return if (res != null && res.isSuccessful && res.body()?.ok == true) res.body()!!.data else emptyList()
+    suspend fun fetchVideos(): ApiResult<List<VideoDto>> = safeCall {
+        ApiResult.Success(parseBodyOrError(api.videos()).data)
     }
 
-    suspend fun fetchLiveExamCategories(): List<LiveExamCategoryDto> {
-        val res = runCatching { api.liveExamCategories() }.getOrNull()
-        return if (res != null && res.isSuccessful && res.body()?.ok == true) res.body()!!.data else emptyList()
+    suspend fun fetchLiveExamCategories(): ApiResult<List<LiveExamCategoryDto>> = safeCall {
+        ApiResult.Success(parseBodyOrError(api.liveExamCategories()).data)
     }
 
-    suspend fun fetchLiveExamSubjects(catId: Int): List<LiveExamSubjectDto> {
-        val res = runCatching { api.liveExamSubjects(catId) }.getOrNull()
-        return if (res != null && res.isSuccessful && res.body()?.ok == true) res.body()!!.data else emptyList()
+    suspend fun fetchLiveExamSubjects(catId: Int): ApiResult<List<LiveExamSubjectDto>> = safeCall {
+        ApiResult.Success(parseBodyOrError(api.liveExamSubjects(catId)).data)
     }
 
-    suspend fun fetchLiveExamsList(subjectId: Int): LiveExamListResponse? {
-        val res = runCatching { api.liveExamsList(subjectId) }.getOrNull()
-        return if (res != null && res.isSuccessful && res.body()?.ok == true) res.body() else null
+    suspend fun fetchLiveExamsList(subjectId: Int): ApiResult<LiveExamListResponse> = safeCall {
+        ApiResult.Success(parseBodyOrError(api.liveExamsList(subjectId)))
     }
 
     suspend fun startLiveExam(slug: String): ApiResult<StartLiveExamResponse> = safeCall {

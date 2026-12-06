@@ -36,10 +36,10 @@ interface T20Dao {
     @Query("SELECT * FROM categories WHERE notes = 1 ORDER BY id ASC")
     fun observeNotesCategories(): Flow<List<CategoryEntity>>
 
-    @Query("SELECT * FROM categories WHERE modelTest = 1 ORDER BY id ASC")
+    @Query("SELECT * FROM categories WHERE modelTest = 1 OR id IN (SELECT DISTINCT categoryId FROM model_tests) ORDER BY id ASC")
     fun observeModelTestCategories(): Flow<List<CategoryEntity>>
 
-    @Query("SELECT * FROM categories WHERE questionBank = 1 ORDER BY id ASC")
+    @Query("SELECT * FROM categories WHERE questionBank = 1 OR id IN (SELECT DISTINCT categoryId FROM question_banks) ORDER BY id ASC")
     fun observeQuestionBankCategories(): Flow<List<CategoryEntity>>
 
     // --- Subjects & Pivot ---

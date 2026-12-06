@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import com.t20mcq.app.data.local.entity.BlogEntity
 import com.t20mcq.app.data.remote.dto.CourseDto
 import com.t20mcq.app.data.remote.dto.VideoDto
+import com.t20mcq.app.data.repository.ApiResult
 import com.t20mcq.app.data.repository.T20Repository
 import com.t20mcq.app.ui.components.*
 import com.t20mcq.app.ui.theme.*
@@ -186,6 +187,13 @@ fun CorrectionsScreen(repository: T20Repository, onBack: () -> Unit) {
         containerColor = WebBgGray100
     ) { padding ->
         LazyColumn(modifier = Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (posts.isEmpty()) {
+                item {
+                    Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = WebCardWhite)) {
+                        Text("এখনো কোনো সংশোধনী পোস্ট প্রকাশ করা হয়নি।", color = WebTextGray500, modifier = Modifier.padding(18.dp))
+                    }
+                }
+            }
             items(posts, key = { it.id }) { p ->
                 Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = WebCardWhite)) {
                     Column(modifier = Modifier.padding(16.dp)) {
@@ -254,8 +262,23 @@ fun BlogsScreen(repository: T20Repository, onBack: () -> Unit) {
 fun VideosScreen(repository: T20Repository, isOnline: Boolean, onBack: () -> Unit, onGoOfflineStudy: () -> Unit) {
     BackHandler(onBack = onBack)
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var videos by remember { mutableStateOf<List<VideoDto>>(emptyList()) }
-    LaunchedEffect(isOnline) { if (isOnline) videos = repository.fetchVideos() }
+    var isLoading by remember { mutableStateOf(false) }
+    var errMsg by remember { mutableStateOf<String?>(null) }
+
+    fun load() {
+        scope.launch {
+            isLoading = true; errMsg = null
+            when (val r = repository.fetchVideos()) {
+                is ApiResult.Success -> videos = r.data
+                is ApiResult.Error -> errMsg = r.message
+            }
+            isLoading = false
+        }
+    }
+
+    LaunchedEffect(isOnline) { if (isOnline) load() }
 
     Scaffold(
         topBar = {
@@ -270,6 +293,18 @@ fun VideosScreen(repository: T20Repository, isOnline: Boolean, onBack: () -> Uni
         if (!isOnline) {
             Box(modifier = Modifier.padding(padding)) {
                 OnlineOnlyRequiredCard("Internet Required for Videos", "Connect to internet to stream video classes, or study MCQs & Notes offline!", onGoOfflineStudy)
+            }
+        } else if (isLoading && videos.isEmpty()) {
+            Box(modifier = Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = WebBlue600)
+            }
+        } else if (videos.isEmpty()) {
+            Box(modifier = Modifier.fillMaxSize().padding(padding).padding(24.dp), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(errMsg ?: "No videos available yet.", color = WebTextGray500)
+                    Spacer(Modifier.height(10.dp))
+                    Button(onClick = { load() }) { Text("Retry") }
+                }
             }
         } else {
             LazyColumn(modifier = Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -295,8 +330,23 @@ fun VideosScreen(repository: T20Repository, isOnline: Boolean, onBack: () -> Uni
 fun CoursesScreen(repository: T20Repository, isOnline: Boolean, onBack: () -> Unit, onGoOfflineStudy: () -> Unit) {
     BackHandler(onBack = onBack)
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var courses by remember { mutableStateOf<List<CourseDto>>(emptyList()) }
-    LaunchedEffect(isOnline) { if (isOnline) courses = repository.fetchCourses() }
+    var isLoading by remember { mutableStateOf(false) }
+    var errMsg by remember { mutableStateOf<String?>(null) }
+
+    fun load() {
+        scope.launch {
+            isLoading = true; errMsg = null
+            when (val r = repository.fetchCourses()) {
+                is ApiResult.Success -> courses = r.data
+                is ApiResult.Error -> errMsg = r.message
+            }
+            isLoading = false
+        }
+    }
+
+    LaunchedEffect(isOnline) { if (isOnline) load() }
 
     Scaffold(
         topBar = {
@@ -315,6 +365,18 @@ fun CoursesScreen(repository: T20Repository, isOnline: Boolean, onBack: () -> Un
                     description = "Connect to the internet to browse packages and complete secure bKash / Nagad enrollment. Your synced MCQs, Notes, Model Tests & Self Tests work offline!",
                     onGoOfflineStudy = onGoOfflineStudy
                 )
+            }
+        } else if (isLoading && courses.isEmpty()) {
+            Box(modifier = Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = WebBlue600)
+            }
+        } else if (courses.isEmpty()) {
+            Box(modifier = Modifier.fillMaxSize().padding(padding).padding(24.dp), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(errMsg ?: "No active courses available.", color = WebTextGray500)
+                    Spacer(Modifier.height(10.dp))
+                    Button(onClick = { load() }) { Text("Retry") }
+                }
             }
         } else {
             LazyColumn(modifier = Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

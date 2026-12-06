@@ -116,21 +116,31 @@ fun StudyBrowseScreen(
 
             when {
                 selectedCategory == null -> {
-                    LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(categories, key = { it.id }) { cat ->
-                            Card(
-                                modifier = Modifier.fillMaxWidth().clickable { selectedCategory = cat },
-                                shape = RoundedCornerShape(12.dp),
-                                colors = CardDefaults.cardColors(containerColor = WebCardWhite)
-                            ) {
-                                Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.Folder, null, tint = WebBlue500)
-                                    Spacer(Modifier.width(12.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(cat.name, style = MaterialTheme.typography.titleMedium, color = WebTextGray900)
-                                        cat.description?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = WebTextGray500) }
+                    if (categories.isEmpty()) {
+                        Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                CircularProgressIndicator(color = WebBlue600)
+                                Spacer(Modifier.height(10.dp))
+                                Text("Syncing categories from t20mcq.com...", color = WebTextGray500)
+                            }
+                        }
+                    } else {
+                        LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            items(categories, key = { it.id }) { cat ->
+                                Card(
+                                    modifier = Modifier.fillMaxWidth().clickable { selectedCategory = cat },
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = CardDefaults.cardColors(containerColor = WebCardWhite)
+                                ) {
+                                    Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Default.Folder, null, tint = WebBlue500)
+                                        Spacer(Modifier.width(12.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(cat.name, style = MaterialTheme.typography.titleMedium, color = WebTextGray900)
+                                            cat.description?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = WebTextGray500) }
+                                        }
+                                        Icon(Icons.Default.ChevronRight, null, tint = WebTextGray500)
                                     }
-                                    Icon(Icons.Default.ChevronRight, null, tint = WebTextGray500)
                                 }
                             }
                         }

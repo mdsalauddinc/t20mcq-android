@@ -84,18 +84,36 @@ fun ModelTestsScreen(
                 }
             }
             if (selectedCategory == null) {
-                LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(categories, key = { it.id }) { cat ->
-                        Card(
-                            modifier = Modifier.fillMaxWidth().clickable { selectedCategory = cat },
-                            shape = RoundedCornerShape(12.dp),
-                            colors = CardDefaults.cardColors(containerColor = WebCardWhite)
-                        ) {
-                            Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Description, null, tint = WebBlue500)
-                                Spacer(Modifier.width(12.dp))
-                                Text(cat.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                                Icon(Icons.Default.ChevronRight, null, tint = WebTextGray500)
+                if (categories.isEmpty()) {
+                    Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                        Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = WebCardWhite)) {
+                            Column(modifier = Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text("No Model Tests synced yet.", style = MaterialTheme.typography.titleMedium, color = WebTextGray800)
+                                Spacer(Modifier.height(6.dp))
+                                Text("Tap Refresh to load latest Model Tests from t20mcq.com.", style = MaterialTheme.typography.bodySmall, color = WebTextGray500)
+                                if (isOnline) {
+                                    Spacer(Modifier.height(12.dp))
+                                    Button(onClick = { scope.launch { repository.initializeAndAutoSync(true) } }, colors = ButtonDefaults.buttonColors(containerColor = WebBlue600)) {
+                                        Text("Refresh Now")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(categories, key = { it.id }) { cat ->
+                            Card(
+                                modifier = Modifier.fillMaxWidth().clickable { selectedCategory = cat },
+                                shape = RoundedCornerShape(12.dp),
+                                colors = CardDefaults.cardColors(containerColor = WebCardWhite)
+                            ) {
+                                Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.Description, null, tint = WebBlue500)
+                                    Spacer(Modifier.width(12.dp))
+                                    Text(cat.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                                    Icon(Icons.Default.ChevronRight, null, tint = WebTextGray500)
+                                }
                             }
                         }
                     }

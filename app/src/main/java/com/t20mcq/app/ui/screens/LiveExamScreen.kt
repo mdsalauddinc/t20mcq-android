@@ -90,10 +90,31 @@ fun LiveExamScreen(
         }
     }
 
+    fun loadCategories() {
+        scope.launch {
+            isLoading = true
+            message = null
+            when (val res = repository.fetchLiveExamCategories()) {
+                is ApiResult.Success -> {
+                    categories = res.data
+                    // If there is only 1 Live Exam category (e.g. লাইভ এডমিশন মডেল টেস্ট), open its subjects directly!
+                    if (res.data.size == 1 && selectedCategory == null) {
+                        val only = res.data.first()
+                        selectedCategory = only
+                        when (val subRes = repository.fetchLiveExamSubjects(only.id)) {
+                            is ApiResult.Success -> subjects = subRes.data
+                            is ApiResult.Error -> message = subRes.message
+                        }
+                    }
+                }
+                is ApiResult.Error -> message = res.message
+            }
+            isLoading = false
+        }
+    }
+
     LaunchedEffect(Unit) {
-        isLoading = true
-        categories = repository.fetchLiveExamCategories()
-        isLoading = false
+        loadCategories()
     }
 
     LaunchedEffect(initialExamSlug) {
@@ -174,25 +195,57 @@ fun LiveExamScreen(
             }
 
             when {
+                isLoading && categories.isEmpty() && subjects.isEmpty() -> {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            CircularProgressIndicator(color = WebRed600)
+                            Spacer(Modifier.height(10.dp))
+                            Text("Loading Live Exams...", color = WebTextGray500)
+                        }
+                    }
+                }
+
                 selectedCategory == null -> {
-                    LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(categories, key = { it.id }) { cat ->
-                            Card(
-                                modifier = Modifier.fillMaxWidth().clickable {
-                                    selectedCategory = cat
-                                    scope.launch { isLoading = true; subjects = repository.fetchLiveExamSubjects(cat.id); isLoading = false }
-                                },
-                                shape = RoundedCornerShape(12.dp),
-                                colors = CardDefaults.cardColors(containerColor = WebCardWhite)
-                            ) {
-                                Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.PlayCircleOutline, null, tint = WebRed600)
-                                    Spacer(Modifier.width(12.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(cat.name, style = MaterialTheme.typography.titleMedium)
-                                        Text("${cat.todayExamCount} live today", style = MaterialTheme.typography.bodySmall, color = WebTextGray500)
+                    if (categories.isEmpty()) {
+                        Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                            Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = WebCardWhite)) {
+                                Column(modifier = Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(message ?: "No live exam categories found.", color = WebTextGray700)
+                                    Spacer(Modifier.height(12.dp))
+                                    Button(onClick = { loadCategories() }, colors = ButtonDefaults.buttonColors(containerColor = WebRed600)) {
+                                        Text("Retry")
                                     }
-                                    Icon(Icons.Default.ChevronRight, null, tint = WebTextGray500)
+                                }
+                            }
+                        }
+                    } else {
+                        LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            items(categories, key = { it.id }) { cat ->
+                                Card(
+                                    modifier = Modifier.fillMaxWidth().clickable {
+                                        selectedCategory = cat
+                                        scope.launch {
+                                            isLoading = true
+                                            message = null
+                                            when (val r = repository.fetchLiveExamSubjects(cat.id)) {
+                                                is ApiResult.Success -> subjects = r.data
+                                                is ApiResult.Error -> message = r.message
+                                            }
+                                            isLoading = false
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = CardDefaults.cardColors(containerColor = WebCardWhite)
+                                ) {
+                                    Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Default.PlayCircleOutline, null, tint = WebRed600)
+                                        Spacer(Modifier.width(12.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(cat.name, style = MaterialTheme.typography.titleMedium)
+                                            Text("${cat.todayExamCount} live today", style = MaterialTheme.typography.bodySmall, color = WebTextGray500)
+                                        }
+                                        Icon(Icons.Default.ChevronRight, null, tint = WebTextGray500)
+                                    }
                                 }
                             }
                         }
@@ -200,28 +253,55 @@ fun LiveExamScreen(
                 }
 
                 selectedSubject == null -> {
-                    LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(subjects, key = { it.id }) { sub ->
-                            Card(
-                                modifier = Modifier.fillMaxWidth().clickable {
-                                    if (sub.isLocked) {
-                                        message = "Subject locked. Purchase a course to unlock."
-                                        onOpenCourses()
-                                    } else {
-                                        selectedSubject = sub
-                                        scope.launch { isLoading = true; examList = repository.fetchLiveExamsList(sub.id); isLoading = false }
+                    if (subjects.isEmpty() && !isLoading) {
+                        Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(message ?: "No subjects available.", color = WebTextGray500)
+                                Spacer(Modifier.height(10.dp))
+                                Button(onClick = {
+                                    scope.launch {
+                                        isLoading = true
+                                        when (val r = repository.fetchLiveExamSubjects(selectedCategory!!.id)) {
+                                            is ApiResult.Success -> subjects = r.data
+                                            is ApiResult.Error -> message = r.message
+                                        }
+                                        isLoading = false
                                     }
-                                },
-                                shape = RoundedCornerShape(12.dp),
-                                colors = CardDefaults.cardColors(containerColor = WebCardWhite)
-                            ) {
-                                Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(sub.name, style = MaterialTheme.typography.titleMedium)
-                                        Text("${sub.todayExamCount} live today", style = MaterialTheme.typography.bodySmall, color = WebTextGray500)
+                                }) { Text("Retry") }
+                            }
+                        }
+                    } else {
+                        LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            items(subjects, key = { it.id }) { sub ->
+                                Card(
+                                    modifier = Modifier.fillMaxWidth().clickable {
+                                        if (sub.isLocked) {
+                                            message = "Subject locked. Purchase a course to unlock."
+                                            onOpenCourses()
+                                        } else {
+                                            selectedSubject = sub
+                                            scope.launch {
+                                                isLoading = true
+                                                message = null
+                                                when (val r = repository.fetchLiveExamsList(sub.id)) {
+                                                    is ApiResult.Success -> examList = r.data
+                                                    is ApiResult.Error -> message = r.message
+                                                }
+                                                isLoading = false
+                                            }
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = CardDefaults.cardColors(containerColor = WebCardWhite)
+                                ) {
+                                    Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(sub.name, style = MaterialTheme.typography.titleMedium)
+                                            Text("${sub.todayExamCount} live today", style = MaterialTheme.typography.bodySmall, color = WebTextGray500)
+                                        }
+                                        if (sub.isLocked) StatusChip("Locked", WebRed100, WebRed600)
+                                        else Icon(Icons.Default.ChevronRight, null, tint = WebTextGray500)
                                     }
-                                    if (sub.isLocked) StatusChip("Locked", WebRed100, WebRed600)
-                                    else Icon(Icons.Default.ChevronRight, null, tint = WebTextGray500)
                                 }
                             }
                         }
