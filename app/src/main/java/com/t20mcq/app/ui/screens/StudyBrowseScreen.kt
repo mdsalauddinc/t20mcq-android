@@ -36,6 +36,7 @@ enum class StudyMode { MCQ, NOTES, QUESTION_BANK }
 fun StudyBrowseScreen(
     mode: StudyMode,
     repository: T20Repository,
+    isOnline: Boolean,
     onBack: () -> Unit,
     onOpenCourses: () -> Unit
 ) {
@@ -147,6 +148,7 @@ fun StudyBrowseScreen(
                                         onOpenCourses()
                                     } else {
                                         selectedQb = qb
+                                        scope.launch { repository.ensureQuestionBankLoaded(qb.id, isOnline) }
                                     }
                                 },
                                 shape = RoundedCornerShape(12.dp),
@@ -242,6 +244,7 @@ fun StudyBrowseScreen(
                                         onOpenCourses()
                                     } else {
                                         selectedChapter = ch
+                                        scope.launch { repository.ensureChapterLoaded(ch.id, isOnline) }
                                     }
                                 },
                                 shape = RoundedCornerShape(12.dp),

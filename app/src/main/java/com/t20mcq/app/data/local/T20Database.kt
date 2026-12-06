@@ -24,7 +24,7 @@ import com.t20mcq.app.data.local.entity.*
         RevisionAnswerEntity::class,
         OfflineAttemptEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class T20Database : RoomDatabase() {
@@ -39,7 +39,7 @@ abstract class T20Database : RoomDatabase() {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     T20Database::class.java,
-                    "t20mcq_v3_offline.db"
+                    "t20mcq_live_offline.db"
                 ).fallbackToDestructiveMigration().build().also { INSTANCE = it }
             }
         }

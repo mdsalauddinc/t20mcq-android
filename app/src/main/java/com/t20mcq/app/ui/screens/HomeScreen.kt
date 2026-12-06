@@ -69,8 +69,8 @@ fun HomeScreen(
     val skippedCount by repository.observeRevisionCount("SKIPPED").collectAsState(initial = 0)
     val offlineMcqs by repository.observeOfflineMcqCount().collectAsState(initial = 0)
 
-    LaunchedEffect(isOnline, session.token, syncStatus.isLiveApiConnected) {
-        homeData = repository.fetchHome()
+    LaunchedEffect(isOnline, session.token, syncStatus.isLiveConnected) {
+        if (isOnline) homeData = repository.fetchHome()
     }
 
     LaunchedEffect(searchQuery) {
@@ -135,8 +135,7 @@ fun HomeScreen(
                 Spacer(Modifier.height(12.dp))
                 Surface(color = WebBgGray100, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        text = if (session.isDemoMode) "Demo Preview Mode • $offlineMcqs offline MCQs ready. Upload mobile-api to cPanel to switch to live DB automatically."
-                        else "${syncStatus.label} • $offlineMcqs MCQs ready offline",
+                        text = "${syncStatus.label} • $offlineMcqs MCQs synced offline",
                         fontSize = 11.sp,
                         color = WebTextGray500,
                         modifier = Modifier.padding(10.dp)
@@ -216,6 +215,24 @@ fun HomeScreen(
                             }
                         } else if (syncStatus.isSyncing) {
                             LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = WebBlue600)
+                        } else if (syncStatus.errorMessage != null) {
+                            Surface(color = WebRed50, modifier = Modifier.fillMaxWidth()) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        syncStatus.errorMessage,
+                                        fontSize = 11.sp,
+                                        color = WebRed600,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    TextButton(onClick = { scope.launch { repository.initializeAndAutoSync(isOnline) } }) {
+                                        Text("Retry", fontWeight = FontWeight.Bold, color = WebRed600)
+                                    }
+                                }
+                            }
                         }
 
                         if (showSearchBar) {

@@ -75,7 +75,7 @@ fun LiveExamScreen(
     var isLoading by remember { mutableStateOf(false) }
 
     fun beginExam(slug: String) {
-        if (!session.isLoggedIn && !session.isDemoMode) {
+        if (!session.isLoggedIn) {
             onRequireLogin()
             return
         }

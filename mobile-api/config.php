@@ -38,11 +38,19 @@ $envCandidates = [
     dirname(__DIR__, 3) . '/.env',
 ];
 
+// Also check sibling folders in cPanel home directory (e.g., /home/user/t20mcq/.env)
+$homeParent = dirname(__DIR__, 2);
+$siblings = glob($homeParent . '/*/.env') ?: [];
+foreach ($siblings as $sib) {
+    $envCandidates[] = $sib;
+}
+
 $env = [];
 foreach ($envCandidates as $candidate) {
     if (is_file($candidate) && is_readable($candidate)) {
-        $env = parseDotEnvFile($candidate);
-        if (!empty($env['DB_DATABASE'])) {
+        $parsed = parseDotEnvFile($candidate);
+        if (!empty($parsed['DB_DATABASE'])) {
+            $env = $parsed;
             break;
         }
     }

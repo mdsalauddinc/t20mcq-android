@@ -40,7 +40,6 @@ import kotlinx.coroutines.launch
 fun AuthScreen(
     repository: T20Repository,
     isOnline: Boolean,
-    isDemoMode: Boolean,
     onAuthSuccess: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -68,21 +67,15 @@ fun AuthScreen(
                 scope.launch {
                     isLoading = true
                     errorMsg = null
-                    if (isDemoMode) {
-                        repository.loginDemoStudent()
-                        isLoading = false
-                        onAuthSuccess()
-                    } else {
-                        when (val res = repository.exchangeGoogleCookies(cookies)) {
-                            is ApiResult.Success -> {
-                                repository.initializeAndAutoSync(isOnline)
-                                isLoading = false
-                                onAuthSuccess()
-                            }
-                            is ApiResult.Error -> {
-                                isLoading = false
-                                errorMsg = res.message
-                            }
+                    when (val res = repository.exchangeGoogleCookies(cookies)) {
+                        is ApiResult.Success -> {
+                            repository.initializeAndAutoSync(isOnline)
+                            isLoading = false
+                            onAuthSuccess()
+                        }
+                        is ApiResult.Error -> {
+                            isLoading = false
+                            errorMsg = res.message
                         }
                     }
                 }
@@ -257,40 +250,6 @@ fun AuthScreen(
                     ) {
                         if (isLoading) CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
                         else Text(if (isRegister) "Create Account" else "Sign In", fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-
-            if (isDemoMode) {
-                Spacer(Modifier.height(14.dp))
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = CardDefaults.cardColors(containerColor = WebAmber50),
-                    border = BorderStroke(1.dp, WebAmber100)
-                ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Text("Testing Mode (Before cPanel Upload)", fontWeight = FontWeight.Bold, color = WebAmber800, fontSize = 13.sp)
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            "Tap below to log in as a Demo Student and test all logged-in features right away!",
-                            fontSize = 12.sp,
-                            color = WebAmber800
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        Button(
-                            onClick = {
-                                scope.launch {
-                                    repository.loginDemoStudent()
-                                    onAuthSuccess()
-                                }
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = WebIndigo600),
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Text("1-Tap Demo Student Login")
-                        }
                     }
                 }
             }

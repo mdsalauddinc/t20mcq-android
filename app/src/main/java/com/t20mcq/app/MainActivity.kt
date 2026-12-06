@@ -55,15 +55,14 @@ private fun T20McqRootApp(app: T20McqApplication) {
         "auth" -> AuthScreen(
             repository = app.repository,
             isOnline = isOnline,
-            isDemoMode = session.isDemoMode,
             onAuthSuccess = { currentRoute = "home" },
             onBack = { currentRoute = "home" }
         )
 
-        "mcq" -> StudyBrowseScreen(StudyMode.MCQ, app.repository, onBack = { currentRoute = "home" }, onOpenCourses = { currentRoute = "courses" })
-        "notes" -> StudyBrowseScreen(StudyMode.NOTES, app.repository, onBack = { currentRoute = "home" }, onOpenCourses = { currentRoute = "courses" })
-        "question_bank" -> StudyBrowseScreen(StudyMode.QUESTION_BANK, app.repository, onBack = { currentRoute = "home" }, onOpenCourses = { currentRoute = "courses" })
-        "model_tests" -> ModelTestsScreen(app.repository, onBack = { currentRoute = "home" }, onOpenCourses = { currentRoute = "courses" })
+        "mcq" -> StudyBrowseScreen(StudyMode.MCQ, app.repository, isOnline, onBack = { currentRoute = "home" }, onOpenCourses = { currentRoute = "courses" })
+        "notes" -> StudyBrowseScreen(StudyMode.NOTES, app.repository, isOnline, onBack = { currentRoute = "home" }, onOpenCourses = { currentRoute = "courses" })
+        "question_bank" -> StudyBrowseScreen(StudyMode.QUESTION_BANK, app.repository, isOnline, onBack = { currentRoute = "home" }, onOpenCourses = { currentRoute = "courses" })
+        "model_tests" -> ModelTestsScreen(app.repository, isOnline, onBack = { currentRoute = "home" }, onOpenCourses = { currentRoute = "courses" })
         "self_test" -> SelfTestBuilderScreen(app.repository, onBack = { currentRoute = "home" })
 
         "live_exams" -> LiveExamScreen(

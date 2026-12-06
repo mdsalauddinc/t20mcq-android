@@ -1,7 +1,6 @@
 package com.t20mcq.app.data.repository
 
 import com.google.gson.Gson
-import com.t20mcq.app.data.local.DemoDataSeeder
 import com.t20mcq.app.data.local.SessionState
 import com.t20mcq.app.data.local.SessionStore
 import com.t20mcq.app.data.local.dao.T20Dao
@@ -27,8 +26,9 @@ sealed class ApiResult<out T> {
 
 data class AutoSyncStatus(
     val isSyncing: Boolean = false,
-    val isLiveApiConnected: Boolean = false,
-    val label: String = "Offline Ready"
+    val isLiveConnected: Boolean = false,
+    val errorMessage: String? = null,
+    val label: String = "Ready"
 )
 
 class T20Repository(
@@ -44,7 +44,7 @@ class T20Repository(
 
     val sessionFlow: Flow<SessionState> = sessionStore.sessionFlow
 
-    // --- Offline Room Flows (Always instant, zero internet needed) ---
+    // --- Offline Room Flows (100% Real Synced Data — Zero Dummy Data) ---
     fun observeMcqCategories() = dao.observeMcqCategories()
     fun observeNotesCategories() = dao.observeNotesCategories()
     fun observeModelTestCategories() = dao.observeModelTestCategories()
@@ -69,54 +69,46 @@ class T20Repository(
     fun observeOfflineMcqCount() = dao.observeOfflineMcqCount()
 
     /**
-     * Runs automatically on app launch & after login.
-     * - If mobile-api is live on cPanel: switches to LIVE mode and automatically syncs
-     *   catalog + unlocked chapters/notes/model tests/question banks in the background
-     *   (no manual "Save Offline" click ever needed!).
-     * - If mobile-api is NOT uploaded yet: seeds rich T20MCQ demo data into Room SQLite
-     *   so you can test every single online & offline feature right away!
+     * Automatically connects to live https://t20mcq.com/mobile-api/ and syncs
+     * catalog + all unlocked MCQs, Notes, Model Tests, Question Banks, Blogs & Corrections
+     * into Room SQLite in the background so the entire app works offline automatically.
      */
     suspend fun initializeAndAutoSync(isOnline: Boolean) = withContext(Dispatchers.IO) {
+        if (!isOnline) {
+            _syncStatus.value = AutoSyncStatus(isSyncing = false, isLiveConnected = false, errorMessage = null, label = "Offline Mode")
+            return@withContext
+        }
         if (!syncMutex.tryLock()) return@withContext
         try {
-            if (!isOnline) {
-                DemoDataSeeder.seedIfEmpty(dao)
-                _syncStatus.value = AutoSyncStatus(isSyncing = false, isLiveApiConnected = !sessionStore.isDemoModeSync(), label = "Offline Ready")
-                return@withContext
-            }
+            _syncStatus.value = AutoSyncStatus(isSyncing = true, isLiveConnected = false, errorMessage = null, label = "Connecting to t20mcq.com...")
 
-            // Probe live cPanel mobile-api
-            val apiReachable = runCatching {
+            val healthOk = runCatching {
                 val h = api.health()
                 h.isSuccessful && h.body()?.ok == true
             }.getOrDefault(false)
 
-            if (!apiReachable) {
-                // Demo Preview Mode: seed rich sample data into Room so full app works offline & online!
-                DemoDataSeeder.seedIfEmpty(dao)
-                sessionStore.setDemoMode(true)
+            if (!healthOk) {
                 _syncStatus.value = AutoSyncStatus(
                     isSyncing = false,
-                    isLiveApiConnected = false,
-                    label = "Demo Mode (Offline Ready)"
+                    isLiveConnected = false,
+                    errorMessage = "Could not connect to https://t20mcq.com/mobile-api/health. Please upload t20mcq-mobile-api-cpanel.zip to public_html/mobile-api/ on cPanel, then tap Retry.",
+                    label = "Waiting for cPanel API"
                 )
                 return@withContext
             }
 
-            // Live API is connected! If previously in Demo mode, wipe demo rows cleanly first.
-            _syncStatus.value = AutoSyncStatus(isSyncing = true, isLiveApiConnected = true, label = "Syncing live t20mcq.com...")
-            if (sessionStore.isDemoModeSync()) {
-                clearAllContentTables()
-                sessionStore.setDemoMode(false)
-                if (sessionStore.getTokenSync() == "DEMO_LOCAL_TOKEN") {
-                    sessionStore.clearSession()
-                }
-            }
-
-            // 1. Sync catalog
+            // 1. Sync catalog (fast <1s so all Categories/Subjects/Chapters appear immediately)
             val catalogResp = runCatching { api.syncCatalog() }.getOrNull()
             if (catalogResp != null && catalogResp.isSuccessful && catalogResp.body()?.ok == true) {
                 storeCatalog(catalogResp.body()!!)
+            } else {
+                _syncStatus.value = AutoSyncStatus(
+                    isSyncing = false,
+                    isLiveConnected = false,
+                    errorMessage = "Connected to API, but database sync failed. Check database credentials in cPanel .env.",
+                    label = "Sync Error"
+                )
+                return@withContext
             }
 
             // 2. Sync blogs & corrections automatically
@@ -133,7 +125,7 @@ class T20Repository(
                 }
             }
 
-            // 3. AUTOMATIC background sync of all unlocked chapters, model tests & question banks
+            // 3. Automatically sync all unlocked chapters, model tests & question banks in background
             val pendingChapters = dao.getPendingUnlockedChapterIds()
             val pendingTests = dao.getPendingUnlockedModelTestIds()
             val pendingQbs = dao.getPendingUnlockedQuestionBankIds()
@@ -142,39 +134,49 @@ class T20Repository(
 
             for (chId in pendingChapters) {
                 done++
-                _syncStatus.value = AutoSyncStatus(true, true, "Auto-syncing offline ($done/$totalTasks)...")
+                _syncStatus.value = AutoSyncStatus(true, true, null, "Syncing offline library ($done/$totalTasks)...")
                 syncSingleChapterInternal(chId)
             }
             for (mtId in pendingTests) {
                 done++
-                _syncStatus.value = AutoSyncStatus(true, true, "Auto-syncing offline ($done/$totalTasks)...")
+                _syncStatus.value = AutoSyncStatus(true, true, null, "Syncing offline library ($done/$totalTasks)...")
                 syncSingleModelTestInternal(mtId)
             }
             for (qbId in pendingQbs) {
                 done++
-                _syncStatus.value = AutoSyncStatus(true, true, "Auto-syncing offline ($done/$totalTasks)...")
+                _syncStatus.value = AutoSyncStatus(true, true, null, "Syncing offline library ($done/$totalTasks)...")
                 syncSingleQuestionBankInternal(qbId)
             }
 
-            _syncStatus.value = AutoSyncStatus(isSyncing = false, isLiveApiConnected = true, label = "Synced • Offline Ready")
+            _syncStatus.value = AutoSyncStatus(isSyncing = false, isLiveConnected = true, errorMessage = null, label = "Live • Offline Ready")
         } finally {
             syncMutex.unlock()
         }
     }
 
-    private suspend fun clearAllContentTables() {
-        dao.clearMcqQuestions()
-        dao.clearNotes()
-        dao.clearChapters()
-        dao.clearCategorySubjects()
-        dao.clearSubjects()
-        dao.clearModelTestQuestions()
-        dao.clearModelTests()
-        dao.clearQuestionBankQuestions()
-        dao.clearQuestionBanks()
-        dao.clearCategories()
-        dao.clearBlogs()
-        dao.clearCorrectionPosts()
+    /** Priority on-demand sync if user opens a chapter before background sync reaches it */
+    suspend fun ensureChapterLoaded(chapterId: Int, isOnline: Boolean) = withContext(Dispatchers.IO) {
+        if (!isOnline) return@withContext
+        val syncedIds = dao.getSyncedChapterIds()
+        if (!syncedIds.contains(chapterId)) {
+            syncSingleChapterInternal(chapterId)
+        }
+    }
+
+    suspend fun ensureQuestionBankLoaded(qbId: Int, isOnline: Boolean) = withContext(Dispatchers.IO) {
+        if (!isOnline) return@withContext
+        val syncedIds = dao.getSyncedQuestionBankIds()
+        if (!syncedIds.contains(qbId)) {
+            syncSingleQuestionBankInternal(qbId)
+        }
+    }
+
+    suspend fun ensureModelTestLoaded(mtId: Int, isOnline: Boolean) = withContext(Dispatchers.IO) {
+        if (!isOnline) return@withContext
+        val syncedIds = dao.getSyncedModelTestIds()
+        if (!syncedIds.contains(mtId)) {
+            syncSingleModelTestInternal(mtId)
+        }
     }
 
     private suspend fun storeCatalog(body: SyncCatalogResponse) {
@@ -241,16 +243,11 @@ class T20Repository(
         }
     }
 
-    // --- Auth (Live API + Google Session Exchange + Demo Login) ---
-    suspend fun loginDemoStudent(): UserDto {
-        sessionStore.saveSession("DEMO_LOCAL_TOKEN", DemoDataSeeder.demoUser)
-        return DemoDataSeeder.demoUser
-    }
-
+    // --- Real Auth (100% Live t20mcq.com users table) ---
     suspend fun login(identifier: String, password: String): ApiResult<UserDto> = safeCall {
         val body = parseBodyOrError(api.login(LoginRequest(identifier.trim(), password)))
-        val token = body.token ?: return@safeCall ApiResult.Error("Missing token.")
-        val user = body.user ?: return@safeCall ApiResult.Error("Missing user.")
+        val token = body.token ?: return@safeCall ApiResult.Error("Missing token from server.")
+        val user = body.user ?: return@safeCall ApiResult.Error("Missing user profile.")
         sessionStore.saveSession(token, user)
         ApiResult.Success(user)
     }
@@ -265,7 +262,7 @@ class T20Repository(
 
     suspend fun exchangeGoogleCookies(cookies: String): ApiResult<UserDto> = safeCall {
         val body = parseBodyOrError(api.exchangeGoogleSession(GoogleSessionRequest(cookies)))
-        val token = body.token ?: return@safeCall ApiResult.Error("Google sign-in token not issued.")
+        val token = body.token ?: return@safeCall ApiResult.Error("Google sign-in session could not be verified.")
         val user = body.user ?: return@safeCall ApiResult.Error("User profile missing.")
         sessionStore.saveSession(token, user)
         ApiResult.Success(user)
@@ -276,140 +273,70 @@ class T20Repository(
         sessionStore.clearSession()
     }
 
-    // --- Home, Courses, Videos & Live Exams (With Demo fallback before cPanel upload) ---
-    suspend fun fetchHome(): HomeResponse {
-        if (!sessionStore.isDemoModeSync()) {
-            val res = runCatching { api.home() }.getOrNull()
-            if (res != null && res.isSuccessful && res.body()?.ok == true) {
-                res.body()!!.user?.let { sessionStore.updateUser(it) }
-                return res.body()!!
-            }
+    // --- Real Live Endpoints (Zero Dummy Data) ---
+    suspend fun fetchHome(): HomeResponse? {
+        val res = runCatching { api.home() }.getOrNull()
+        if (res != null && res.isSuccessful && res.body()?.ok == true) {
+            res.body()!!.user?.let { sessionStore.updateUser(it) }
+            return res.body()
         }
-        return HomeResponse(
-            ok = true,
-            counts = PlatformCountsDto(33963, 196, 12, 259, 139),
-            todayLiveExams = DemoDataSeeder.demoTodayLiveExams,
-            topScorers = DemoDataSeeder.demoTopScorers
-        )
+        return null
     }
 
     suspend fun fetchCourses(): List<CourseDto> {
-        if (!sessionStore.isDemoModeSync()) {
-            val res = runCatching { api.courses() }.getOrNull()
-            if (res != null && res.isSuccessful && res.body()?.ok == true) return res.body()!!.data
-        }
-        return DemoDataSeeder.demoCourses
+        val res = runCatching { api.courses() }.getOrNull()
+        return if (res != null && res.isSuccessful && res.body()?.ok == true) res.body()!!.data else emptyList()
     }
 
     suspend fun fetchVideos(): List<VideoDto> {
-        if (!sessionStore.isDemoModeSync()) {
-            val res = runCatching { api.videos() }.getOrNull()
-            if (res != null && res.isSuccessful && res.body()?.ok == true) return res.body()!!.data
-        }
-        return DemoDataSeeder.demoVideos
+        val res = runCatching { api.videos() }.getOrNull()
+        return if (res != null && res.isSuccessful && res.body()?.ok == true) res.body()!!.data else emptyList()
     }
 
     suspend fun fetchLiveExamCategories(): List<LiveExamCategoryDto> {
-        if (!sessionStore.isDemoModeSync()) {
-            val res = runCatching { api.liveExamCategories() }.getOrNull()
-            if (res != null && res.isSuccessful && res.body()?.ok == true) return res.body()!!.data
-        }
-        return listOf(
-            LiveExamCategoryDto(1, "লাইভ এডমিশন মডেল টেস্ট", "live-admission", null, 3),
-            LiveExamCategoryDto(2, "আবশ্যিক বিষয়সমূহ", "common-subjects", null, 2)
-        )
+        val res = runCatching { api.liveExamCategories() }.getOrNull()
+        return if (res != null && res.isSuccessful && res.body()?.ok == true) res.body()!!.data else emptyList()
     }
 
     suspend fun fetchLiveExamSubjects(catId: Int): List<LiveExamSubjectDto> {
-        if (!sessionStore.isDemoModeSync()) {
-            val res = runCatching { api.liveExamSubjects(catId) }.getOrNull()
-            if (res != null && res.isSuccessful && res.body()?.ok == true) return res.body()!!.data
-        }
-        return listOf(
-            LiveExamSubjectDto(5, "বিভাগভিত্তিক বিষয় (Demo)", "gk-live", 2, false),
-            LiveExamSubjectDto(1, "মানবিক বিভাগ (Demo)", "arts-live", 1, false),
-            LiveExamSubjectDto(6, "বাণিজ্য বিভাগ (Paid)", "biz-live", 1, true)
-        )
+        val res = runCatching { api.liveExamSubjects(catId) }.getOrNull()
+        return if (res != null && res.isSuccessful && res.body()?.ok == true) res.body()!!.data else emptyList()
     }
 
-    suspend fun fetchLiveExamsList(subjectId: Int): LiveExamListResponse {
-        if (!sessionStore.isDemoModeSync()) {
-            val res = runCatching { api.liveExamsList(subjectId) }.getOrNull()
-            if (res != null && res.isSuccessful && res.body()?.ok == true) return res.body()!!
-        }
-        return LiveExamListResponse(
-            ok = true,
-            syllabus = "<h3>সাপ্তাহিক লাইভ এক্সাম সিলেবাস</h3><p>বাংলা ১ম পত্র, English Grammar, ICT অধ্যায় ১–৩ এবং সাম্প্রতিক সাধারণ জ্ঞান।</p>",
-            today = DemoDataSeeder.demoTodayLiveExams,
-            upcoming = listOf(
-                LiveExamDto(510, "আগামীকালের স্পেশাল লাইভ এক্সাম - 27", "demo-upcoming-27", "পূর্ণাঙ্গ রিভিশন টেস্ট", 50, 30, 25, 20, "Tomorrow", subjectId, "সাধারণ জ্ঞান", 50, 0, false, false)
-            ),
-            archive = listOf(
-                LiveExamDto(509, "সাধারণ জ্ঞান - 25 (গতকালের এক্সাম)", "demo-archive-25", "প্রশ্ন ও মেরিট লিস্ট প্রকাশিত", 20, 12, 25, 10, "Yesterday", subjectId, "সাধারণ জ্ঞান", 5, 480, false, true, 16.5)
-            )
-        )
+    suspend fun fetchLiveExamsList(subjectId: Int): LiveExamListResponse? {
+        val res = runCatching { api.liveExamsList(subjectId) }.getOrNull()
+        return if (res != null && res.isSuccessful && res.body()?.ok == true) res.body() else null
     }
 
-    suspend fun startLiveExam(slug: String): ApiResult<StartLiveExamResponse> {
-        if (sessionStore.isDemoModeSync() || slug.startsWith("demo-")) {
-            val exam = DemoDataSeeder.demoTodayLiveExams.find { it.slug == slug } ?: DemoDataSeeder.demoTodayLiveExams.first()
-            return ApiResult.Success(StartLiveExamResponse(ok = true, liveExam = exam, questions = DemoDataSeeder.demoLiveExamQuestions, elapsed = 0))
-        }
-        return safeCall { ApiResult.Success(parseBodyOrError(api.startLiveExam(slug))) }
+    suspend fun startLiveExam(slug: String): ApiResult<StartLiveExamResponse> = safeCall {
+        ApiResult.Success(parseBodyOrError(api.startLiveExam(slug)))
     }
 
-    suspend fun submitLiveExam(liveExamId: Int, answers: Map<Int, String>, timeTaken: Int): ApiResult<SubmitLiveExamResponse> {
-        if (sessionStore.isDemoModeSync() || liveExamId in 500..520) {
-            return ApiResult.Success(SubmitLiveExamResponse(ok = true, message = "Demo Live Exam submitted! On live t20mcq.com, results & merit list publish the next day.", attemptId = 9001))
-        }
-        return safeCall {
-            ApiResult.Success(parseBodyOrError(api.submitLiveExam(SubmitLiveExamRequest(liveExamId, answers.mapKeys { it.key.toString() }, timeTaken))))
-        }
+    suspend fun submitLiveExam(liveExamId: Int, answers: Map<Int, String>, timeTaken: Int): ApiResult<SubmitLiveExamResponse> = safeCall {
+        ApiResult.Success(parseBodyOrError(api.submitLiveExam(SubmitLiveExamRequest(liveExamId, answers.mapKeys { it.key.toString() }, timeTaken))))
     }
 
-    suspend fun fetchLiveExamMeritList(slug: String): ApiResult<LiveExamMeritResponse> {
-        if (sessionStore.isDemoModeSync() || slug.startsWith("demo-")) {
-            return ApiResult.Success(
-                LiveExamMeritResponse(
-                    ok = true,
-                    published = true,
-                    myRank = 4,
-                    meritList = listOf(
-                        LiveExamMeritRowDto(1, 101, "Samira Sanom", 19.25, 19, 1, 412),
-                        LiveExamMeritRowDto(2, 102, "Martin Luther Fernandez", 18.50, 19, 2, 460),
-                        LiveExamMeritRowDto(3, 103, "Samia Akter", 17.75, 18, 1, 495),
-                        LiveExamMeritRowDto(4, 999, "Demo Student (T20MCQ)", 16.50, 17, 2, 510)
-                    )
-                )
-            )
-        }
-        return safeCall { ApiResult.Success(parseBodyOrError(api.liveExamMeritList(slug))) }
+    suspend fun fetchLiveExamMeritList(slug: String): ApiResult<LiveExamMeritResponse> = safeCall {
+        ApiResult.Success(parseBodyOrError(api.liveExamMeritList(slug)))
     }
 
-    // --- Offline Study Actions (100% Local SQLite — Zero Internet Needed) ---
+    // --- Offline Local Actions (Zero Internet Needed) ---
     suspend fun searchOffline(query: String): List<McqQuestionEntity> = dao.searchMcqsOffline(query)
 
     suspend fun toggleBookmark(questionId: Int, current: Boolean) = dao.setMcqBookmarked(questionId, !current)
 
     suspend fun recordPracticeAnswer(
-        prefix: String,
-        questionId: Int,
-        question: String?,
+        prefix: String, questionId: Int, question: String?,
         a1: String?, a2: String?, a3: String?, a4: String?,
-        correctAnswer: String?,
-        selectedAnswer: String,
-        explanation: String?
+        correctAnswer: String?, selectedAnswer: String, explanation: String?
     ) {
         val status = if (correctAnswer?.trim() == selectedAnswer.trim()) "CORRECT" else "INCORRECT"
         dao.upsertRevisionAnswer(
             RevisionAnswerEntity(
-                questionKey = "${prefix}_$questionId",
-                status = status,
+                questionKey = "${prefix}_$questionId", status = status,
                 question = HtmlHelper.toPlainText(question),
                 answer1 = a1, answer2 = a2, answer3 = a3, answer4 = a4,
-                correctAnswer = correctAnswer,
-                selectedAnswer = selectedAnswer,
-                explanation = explanation
+                correctAnswer = correctAnswer, selectedAnswer = selectedAnswer, explanation = explanation
             )
         )
     }
@@ -434,17 +361,11 @@ class T20Repository(
     }
 
     suspend fun gradeAndSaveOfflineAttempt(
-        type: String,
-        refId: Int,
-        title: String,
-        questions: List<QuestionDto>,
-        selectedAnswers: Map<Int, String>,
-        negativeMarksPct: Int,
-        timeTakenSeconds: Int
+        type: String, refId: Int, title: String,
+        questions: List<QuestionDto>, selectedAnswers: Map<Int, String>,
+        negativeMarksPct: Int, timeTakenSeconds: Int
     ): LocalGradeResult {
         val result = ExamGrader.grade(questions.associate { it.id to it.correctAnswer }, selectedAnswers, negativeMarksPct)
-
-        // Save attempt history
         dao.insertOfflineAttempt(
             OfflineAttemptEntity(
                 type = type, refId = refId, title = title,
@@ -454,8 +375,6 @@ class T20Repository(
                 percentage = result.percentage, timeTakenSeconds = timeTakenSeconds
             )
         )
-
-        // Update Revision (Correct / Incorrect / Skipped) automatically for every question!
         val revRows = questions.map { q ->
             val picked = selectedAnswers[q.id]
             val st = when {
@@ -464,15 +383,13 @@ class T20Repository(
                 else -> "INCORRECT"
             }
             RevisionAnswerEntity(
-                questionKey = "${type}_${q.id}",
-                status = st,
+                questionKey = "${type}_${q.id}", status = st,
                 question = HtmlHelper.toPlainText(q.question),
                 answer1 = q.answer1, answer2 = q.answer2, answer3 = q.answer3, answer4 = q.answer4,
                 correctAnswer = q.correctAnswer, selectedAnswer = picked, explanation = q.explanation
             )
         }
         dao.upsertRevisionAnswers(revRows)
-
         return result
     }
 
@@ -482,7 +399,7 @@ class T20Repository(
         } catch (e: ApiHttpException) {
             ApiResult.Error(e.message ?: "Request failed.", e.code)
         } catch (e: Exception) {
-            ApiResult.Error("Server unreachable. Make sure mobile-api is uploaded to cPanel or use Demo Mode.")
+            ApiResult.Error("Cannot reach t20mcq.com/mobile-api. Make sure mobile-api is uploaded to cPanel.")
         }
     }
 
@@ -490,7 +407,7 @@ class T20Repository(
         if (response.isSuccessful && response.body() != null) return response.body()!!
         val rawErr = runCatching { response.errorBody()?.string() }.getOrNull()
         val parsedMsg = rawErr?.let { runCatching { gson.fromJson(it, BasicResponse::class.java)?.message }.getOrNull() }
-        throw ApiHttpException(parsedMsg?.takeIf { it.isNotBlank() } ?: "Server error (${response.code()})", response.code())
+        throw ApiHttpException(parsedMsg?.takeIf { it.isNotBlank() } ?: "Server returned HTTP ${response.code()}", response.code())
     }
 
     private class ApiHttpException(message: String, val code: Int) : Exception(message)

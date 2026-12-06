@@ -32,6 +32,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun ModelTestsScreen(
     repository: T20Repository,
+    isOnline: Boolean,
     onBack: () -> Unit,
     onOpenCourses: () -> Unit
 ) {
@@ -111,9 +112,10 @@ fun ModelTestsScreen(
                                     return@clickable
                                 }
                                 scope.launch {
+                                    repository.ensureModelTestLoaded(mt.id, isOnline)
                                     val (_, qs) = repository.getLocalModelTest(mt.id)
                                     if (qs.isEmpty()) {
-                                        notice = "Still syncing questions in background. Please wait a moment."
+                                        notice = if (isOnline) "No questions found in this model test." else "Connect once to sync this model test."
                                     } else {
                                         activeExamId = mt.id
                                         activeExamTitle = mt.name
